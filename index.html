@@ -201,6 +201,40 @@
     gap: 4px;
   }
   .btn-printed:hover { background: #2a4a7a; }
+  /* 予約状況 更新催促アラート */
+  .occ-stale-alert {
+    margin: 0 16px 4px;
+    padding: 14px 16px;
+    background: #fff4e5;
+    border: 1px solid #ffcc80;
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: #8a4b00;
+  }
+  @media (prefers-color-scheme: dark) {
+    .occ-stale-alert {
+      background: #3a2a12;
+      border-color: #7a5420;
+      color: #ffcc80;
+    }
+  }
+  .btn-occ-update {
+    padding: 8px 14px;
+    background: #b26a00;
+    color: #fff;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .btn-occ-update:hover { background: #8a5200; }
   @media (max-width: 480px) {
     body { padding: 0 0 40px; }
     #app { border-radius: 0; border-left: none; border-right: none; }
@@ -243,6 +277,19 @@
       </div>
       <a class="btn-print-alert" href="tools/oshinagaki/obandbook_print_v88.html" target="_blank">🖨 印刷する</a>
       <button class="btn-printed" id="btnPrinted" onclick="markPrinted()">✅ 印刷完了</button>
+    </div>
+  </div>
+
+  <!-- 部屋タイプ別予約状況 更新催促アラート（最終更新から5日以上経過時のみ表示） -->
+  <div id="occ-stale-alert" style="display:none;">
+    <div style="height:12px;"></div>
+    <div class="occ-stale-alert">
+      <div style="font-size:24px; flex-shrink:0;">📊</div>
+      <div class="oshinagaki-alert-body">
+        <div class="oshinagaki-alert-title">部屋タイプ別予約状況を更新してください</div>
+        <div class="oshinagaki-alert-time" id="occ-stale-time"></div>
+      </div>
+      <a class="btn-occ-update" href="occ_upload.html">⬆ 更新する</a>
     </div>
   </div>
 
@@ -592,6 +639,14 @@
         const fmtSaved = d =>
           `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}更新`;
         cap.textContent = `${fmt(d0)}〜${fmt(d1)}（${data.length}日分）· ${fmtSaved(saved)}`;
+        // 最終更新から5日以上経過していれば更新催促アラートを表示
+        const STALE_DAYS = 5;
+        const elapsedDays = Math.floor((Date.now() - saved.getTime()) / 86400000);
+        if (!isNaN(elapsedDays) && elapsedDays >= STALE_DAYS) {
+          document.getElementById('occ-stale-time').textContent =
+            `最終更新 ${fmtSaved(saved).replace('更新', '')}（${elapsedDays}日経過）`;
+          document.getElementById('occ-stale-alert').style.display = 'block';
+        }
       } else {
         cap.textContent = 'データなし';
       }
