@@ -30,11 +30,21 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isEditor()
                     && request.resource.data.type in ['meishi', 'fax', 'torisetsu']
-                    && request.resource.data.get('deleted', false) == false;
-      // 「削除済み」の印を付けられるのは管理者だけ
+                    && request.resource.data.get('deleted', false) == false
+                    && request.resource.data.createdBy == request.auth.uid
+                    && request.resource.data.updatedBy == request.auth.uid;
+      // 最終更新者は本人のIDしか書けない。「削除済み」の印を付けられるのは管理者だけ
       allow update: if isEditor()
+                    && request.resource.data.updatedBy == request.auth.uid
                     && (request.resource.data.get('deleted', false) == false || isAdmin());
       allow delete: if false;
+
+      // 変更履歴：追記のみ（書き換え・削除は誰もできない）
+      match /history/{h} {
+        allow read: if isEditor();
+        allow create: if isEditor() && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
+      }
     }
   }
 }

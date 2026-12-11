@@ -37,6 +37,13 @@
   .files { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
   .files img { max-width: 100%; border-radius: var(--radius-md); border: 0.5px solid var(--border); }
   .files a.file { font-size: 13px; color: var(--accent); }
+  .meta { margin-top: 14px; font-size: 11px; color: var(--text-tertiary); }
+  .hist { margin-top: 18px; border-top: 0.5px solid var(--border); padding-top: 12px; }
+  .hist h3 { font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+  .hist-item { font-size: 12px; padding: 8px 0; border-bottom: 0.5px solid var(--border); }
+  .hist-item .h { color: var(--text-secondary); }
+  .hist-item .c { margin-top: 4px; padding-left: 1em; color: var(--text-primary); word-break: break-word; }
+  .hist-item .c del { color: var(--text-tertiary); }
   .text-box { margin-top: 14px; font-size: 12px; background: var(--bg-secondary); border-radius: var(--radius-md); padding: 10px 12px; white-space: pre-wrap; }
 </style>
 </head>
@@ -78,7 +85,7 @@
 import {
   db, storage, TYPES, FIELDS, esc, normalize, buildSearchText, setupLogin, canEdit, BASE_CSS, LOGIN_HTML
 } from './shiryo_common.js';
-import { collection, query, where, orderBy, getDocs, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { collection, query, where, orderBy, getDocs, limit, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { ref, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
 
 document.getElementById('base-css').textContent = BASE_CSS;
@@ -86,7 +93,8 @@ document.getElementById('login-slot').innerHTML = LOGIN_HTML;
 
 let items = [];
 let currentType = 'all';
-const CACHE_PREFIX = 'shiryo_cache_v1_';
+let member = null;
+const CACHE_PREFIX = 'shiryo_cache_v2_';
 
 // 前回の読み込み以降に変わったものだけを取りに行く（読み取り回数の節約）
 async function sync(uid) {
@@ -105,7 +113,7 @@ async function sync(uid) {
     if (ms > cache.last) cache.last = ms;
     if (data.deleted) { delete cache.items[d.id]; return; }
     delete data.updatedAt; delete data.createdAt;
-    cache.items[d.id] = { id: d.id, ...data };
+    cache.items[d.id] = { id: d.id, ...data, _u: ms };
   });
   try { localStorage.setItem(key, JSON.stringify(cache)); } catch { /* 容量不足のときは毎回全件読み込みになるだけ */ }
 
@@ -173,8 +181,11 @@ async function openItem(id) {
     .map(([k, label]) => `<dt>${esc(label)}</dt><dd>${Array.isArray(it[k]) ? esc(it[k].join('、')) : linkify(k, it[k])}</dd>`).join('');
   const body = document.getElementById('dlg-body');
   body.innerHTML = `<dl class="kv">${rows}</dl><div class="files" id="dlg-files"></div>` +
-    (it.text ? `<div class="text-box">${esc(it.text)}</div>` : '');
+    (it.text ? `<div class="text-box">${esc(it.text)}</div>` : '') +
+    (it._u ? `<div class="meta">最終更新：${esc(fmtTime(it._u))}${it.updatedByName ? `（${esc(it.updatedByName)}）` : ''}</div>` : '') +
+    (canEdit(member) ? `<div class="hist" id="dlg-hist"><h3>変更履歴</h3><div class="muted">読み込んでいます…</div></div>` : '');
   document.getElementById('dlg').showModal();
+  if (canEdit(member)) loadHistory(it.id);
 
   const box = document.getElementById('dlg-files');
   for (const f of it.files || []) {
@@ -195,6 +206,33 @@ async function openItem(id) {
   }
 }
 
+function fmtTime(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ` +
+         `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+const ACTION = { create: '登録', update: '修正', delete: '削除' };
+async function loadHistory(id) {
+  const box = document.getElementById('dlg-hist');
+  try {
+    const snap = await getDocs(query(collection(db, 'shiryo_items', id, 'history'), orderBy('at', 'desc'), limit(50)));
+    if (snap.empty) { box.innerHTML = '<h3>変更履歴</h3><div class="muted">記録はありません（履歴機能を入れる前に登録された資料です）。</div>'; return; }
+    let html = '<h3>変更履歴</h3>';
+    snap.forEach(d => {
+      const h = d.data();
+      const t = h.at?.toMillis ? fmtTime(h.at.toMillis()) : '';
+      const lines = (h.changes || []).map(c =>
+        `<div class="c">${esc(c.label)}：<del>${esc(c.from || '（空欄）')}</del> → ${esc(c.to || '（空欄）')}</div>`);
+      if ((h.filesAdded || []).length) lines.push(`<div class="c">ファイル追加：${esc(h.filesAdded.join('、'))}</div>`);
+      html += `<div class="hist-item"><div class="h">${esc(t)}　${esc(h.byName || '')}　${esc(ACTION[h.action] || h.action || '')}</div>${lines.join('')}</div>`;
+    });
+    box.innerHTML = html;
+  } catch (e) {
+    console.error(e);
+    box.innerHTML = '<h3>変更履歴</h3><div class="muted">履歴を読み込めませんでした。</div>';
+  }
+}
+
 document.getElementById('q').addEventListener('input', render);
 document.getElementById('tabs').addEventListener('click', e => {
   const b = e.target.closest('.tab'); if (!b) return;
@@ -206,7 +244,8 @@ document.getElementById('list').addEventListener('click', e => {
 document.getElementById('dlg-close').addEventListener('click', () => document.getElementById('dlg').close());
 
 setupLogin({
-  onReady: async (user, member) => {
+  onReady: async (user, m) => {
+    member = m;
     document.getElementById('logout-btn').hidden = false;
     document.getElementById('admin-link').hidden = !canEdit(member);
     try {

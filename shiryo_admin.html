@@ -101,10 +101,10 @@
 
 <script type="module">
 import {
-  db, storage, TYPES, FIELDS, esc, normalize, buildSearchText, setupLogin, BASE_CSS, LOGIN_HTML
+  db, storage, TYPES, FIELDS, COMMON_FIELDS, esc, normalize, buildSearchText, setupLogin, BASE_CSS, LOGIN_HTML
 } from './shiryo_common.js';
 import {
-  collection, doc, setDoc, updateDoc, getDocs, query, orderBy, serverTimestamp, arrayUnion
+  collection, doc, getDocs, query, orderBy, serverTimestamp, arrayUnion, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
 
@@ -162,12 +162,31 @@ function cleanItem(raw) {
   it.tags = tags.map(t => String(t).trim()).filter(Boolean);
   return it;
 }
+// ---------- 変更履歴 ----------
+const myName = () => member.name || me.email;
+const stamp = () => ({ updatedBy: me.uid, updatedByName: myName(), updatedAt: serverTimestamp() });
+const historyDoc = id => doc(collection(db, 'shiryo_items', id, 'history'));
+const histEntry = (action, changes = [], filesAdded = []) =>
+  ({ action, changes, filesAdded, by: me.uid, byName: myName(), at: serverTimestamp() });
+const asText = v => Array.isArray(v) ? v.join('、') : String(v ?? '');
+function diff(type, oldIt, newIt) {
+  const out = [];
+  for (const [k, label] of [...(FIELDS[type] || []), ...COMMON_FIELDS]) {
+    const a = asText(oldIt[k]), b = asText(newIt[k]);
+    if (a !== b) out.push({ field: k, label, from: a, to: b });
+  }
+  return out;
+}
+
 async function saveNew(raw, fileList) {
   const it = cleanItem(raw);
   const r = doc(collection(db, 'shiryo_items'));
   it.files = await uploadFiles(r.id, fileList);
   it.searchText = buildSearchText(it);
-  await setDoc(r, { ...it, deleted: false, createdBy: me.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  const b = writeBatch(db);
+  b.set(r, { ...it, deleted: false, createdBy: me.uid, createdAt: serverTimestamp(), ...stamp() });
+  b.set(historyDoc(r.id), histEntry('create', [], it.files.map(f => f.name)));
+  await b.commit();
   return r.id;
 }
 function dupKey(it) {
@@ -323,12 +342,16 @@ document.getElementById('single-save').addEventListener('click', async () => {
       const upd = {};
       for (const [k] of [...(FIELDS[it.type] || []), ['date'], ['note'], ['text']]) upd[k] = it[k] || '';
       upd.tags = it.tags;
+      const changes = diff(it.type, old, upd);
+      if (!changes.length && !fileList.length) { prog.textContent = '変更はありません。'; return; }
       const added = await uploadFiles(editingId, fileList);
       const merged = { ...old, ...upd, files: [...(old.files || []), ...added] };
       upd.searchText = buildSearchText(merged);
       if (added.length) upd.files = arrayUnion(...added);
-      upd.updatedAt = serverTimestamp();
-      await updateDoc(doc(db, 'shiryo_items', editingId), upd);
+      const b = writeBatch(db);
+      b.update(doc(db, 'shiryo_items', editingId), { ...upd, ...stamp() });
+      b.set(historyDoc(editingId), histEntry('update', changes, added.map(f => f.name)));
+      await b.commit();
       prog.textContent = '更新しました。';
     } else {
       await saveNew(it, fileList);
@@ -381,7 +404,10 @@ document.getElementById('m-list').addEventListener('click', async e => {
   if (!confirm(`「${label(it)}」を資料庫から削除します。スタッフの画面からも消えます。よろしいですか。`)) return;
   try {
     // 履歴を残すため、データは消さずに「削除済み」の印を付ける
-    await updateDoc(doc(db, 'shiryo_items', it.id), { deleted: true, deletedBy: me.uid, updatedAt: serverTimestamp() });
+    const b = writeBatch(db);
+    b.update(doc(db, 'shiryo_items', it.id), { deleted: true, deletedBy: me.uid, ...stamp() });
+    b.set(historyDoc(it.id), histEntry('delete'));
+    await b.commit();
     await loadExisting(); renderManage();
   } catch (err) { alert('削除できませんでした：' + (err.code || err.message)); }
 });
