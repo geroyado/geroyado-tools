@@ -1,15 +1,14 @@
 # 資料庫（名刺・FAX・取説）初期設定手順
 
-対象プロジェクト：**gero-room-status**（客室状況ボードと同じプロジェクト。既存ツールはRealtime Databaseのみ使用）
+対象プロジェクト：**geroyado-database**（資料庫専用。客室状況ボード等の既存ツールとは別プロジェクト）
 
 ## 1. 料金プランをBlazeに切り替える
-1. Firebaseコンソール → gero-room-status → 左下「アップグレード」→ Blaze を選択
+1. Firebaseコンソール → geroyado database → 左下「アップグレード」→ Blaze を選択
 2. Google Cloudの「予算とアラート」で月500円程度の予算アラートを設定する
    （無料枠：Storage保存5GB、Firestore読み取り5万回/日。通常の使い方なら0円の見込み）
 
 ## 2. Firestore と Storage を作成
 1. 「Firestore Database」→「データベースを作成」→ 本番環境モード → ロケーション `asia-northeast1`（東京）
-   - **すでにFirestoreがある場合は、ルールを上書きする前に今のルールをClaudeに見せる**
 2. 「Storage」→「始める」→ 本番環境モード
    - ロケーションを米国（us-central1 等）にすると保存5GBまで無料枠の対象。東京にすると1GBあたり月3〜4円程度かかるが表示が速い
 
@@ -19,7 +18,7 @@
 - Storage のルールが Firestore を参照してよいか確認が出たら「許可」
 
 ## 4. ログイン方法を有効にする
-- Authentication →「ログイン方法」→「メール/パスワード」を有効にする（匿名はそのまま）
+- Authentication →「ログイン方法」→「メール/パスワード」を有効にする（匿名は有効にしない）
 
 ## 5. 管理者（長坂）を登録
 1. Authentication →「ユーザー」→「ユーザーを追加」でメールとパスワードを登録

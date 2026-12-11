@@ -1,5 +1,5 @@
 rules_version = '2';
-// 資料庫（名刺・FAX・取説）用 Cloud Storage ルール — プロジェクト gero-room-status
+// 資料庫（名刺・FAX・取説）用 Cloud Storage ルール — プロジェクト geroyado-database
 // Firestore の shiryo_members を参照して権限を判定する。
 service firebase.storage {
   match /b/{bucket}/o {

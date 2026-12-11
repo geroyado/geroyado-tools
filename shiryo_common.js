@@ -1,5 +1,5 @@
 // 資料庫（名刺・FAX・取説）共通モジュール
-// Firebaseプロジェクト: gero-room-status（Firestore と Cloud Storage を使用）
+// Firebaseプロジェクト: geroyado-database（資料庫専用。Firestore と Cloud Storage を使用）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail
@@ -10,16 +10,15 @@ import {
 import { getStorage } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBHGHSqKn_enfNstKvlm3tMnanlCrMQJmk",
-  authDomain: "gero-room-status.firebaseapp.com",
-  databaseURL: "https://gero-room-status-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "gero-room-status",
-  storageBucket: "gero-room-status.firebasestorage.app",
-  messagingSenderId: "404284538951",
-  appId: "1:404284538951:web:2f56016b2837c21b373162"
+  apiKey: "AIzaSyD8AB5wv0g-tIdRZk66mgQLqvDKaSumskI",
+  authDomain: "geroyado-database.firebaseapp.com",
+  projectId: "geroyado-database",
+  storageBucket: "geroyado-database.firebasestorage.app",
+  messagingSenderId: "921359094594",
+  appId: "1:921359094594:web:a46780aaef03253d856edb"
 };
 
-// 既存ツール（匿名認証）とログイン状態が混ざらないよう、専用の名前でアプリを作る
+// 資料庫専用のプロジェクト。匿名ログインは使わない
 export const app = initializeApp(firebaseConfig, 'shiryo');
 export const auth = getAuth(app);
 export const db = getFirestore(app);

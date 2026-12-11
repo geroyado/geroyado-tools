@@ -1,6 +1,6 @@
 rules_version = '2';
-// 資料庫（名刺・FAX・取説）用 Firestore ルール — プロジェクト gero-room-status
-// ・匿名ログイン（既存ツールが使用）では読めない。メール＋パスワードでログインし、
+// 資料庫（名刺・FAX・取説）用 Firestore ルール — プロジェクト geroyado-database
+// ・匿名ログインでは読めない。メール＋パスワードでログインし、
 //   shiryo_members に登録された人だけが読める。
 // ・shiryo_members はFirebaseコンソールからのみ編集する（画面からは変更不可）。
 service cloud.firestore {
