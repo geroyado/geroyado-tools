@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>資料庫（名刺・FAX・取説） — 下呂観光ホテル</title>
+<style id="base-css"></style>
+<style>
+  .toolbar { padding: 14px 20px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 0.5px solid var(--border); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+         border: 0.5px solid var(--border-med); background: var(--bg-card); color: var(--text-secondary); }
+  .tab.on { background: var(--header-bg); color: var(--header-text); border-color: var(--header-bg); }
+  .tab .n { font-size: 11px; opacity: .7; margin-left: 4px; }
+  .count { font-size: 12px; color: var(--text-tertiary); }
+  .list { list-style: none; }
+  .row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 20px; border-bottom: 0.5px solid var(--border); cursor: pointer; }
+  .row:hover { background: var(--bg-secondary); }
+  .row .ic { font-size: 20px; width: 28px; text-align: center; flex-shrink: 0; }
+  .row .body { flex: 1; min-width: 0; }
+  .row .t { font-size: 14px; font-weight: 500; }
+  .row .s { font-size: 12px; color: var(--text-secondary); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .d { font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
+  .empty { padding: 32px 20px; text-align: center; color: var(--text-tertiary); font-size: 13px; }
+  dialog { margin: auto; border: none; border-radius: var(--radius-lg); padding: 0; width: min(680px, 94vw); max-height: 90vh;
+           background: var(--bg-card); color: var(--text-primary); box-shadow: 0 8px 40px rgba(0,0,0,.3); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .dlg-head { display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 0.5px solid var(--border); position: sticky; top: 0; background: var(--bg-card); }
+  .dlg-head h2 { font-size: 15px; font-weight: 500; flex: 1; }
+  .dlg-body { padding: 8px 20px 20px; }
+  .kv { display: grid; grid-template-columns: 7.5em 1fr; gap: 6px 12px; font-size: 13px; margin-top: 10px; }
+  .kv dt { color: var(--text-tertiary); }
+  .kv dd { white-space: pre-wrap; word-break: break-word; }
+  .kv a { color: var(--accent); }
+  .files { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .files img { max-width: 100%; border-radius: var(--radius-md); border: 0.5px solid var(--border); }
+  .files a.file { font-size: 13px; color: var(--accent); }
+  .text-box { margin-top: 14px; font-size: 12px; background: var(--bg-secondary); border-radius: var(--radius-md); padding: 10px 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div>
+      <h1>資料庫</h1>
+      <div class="header-sub">名刺・FAX・取扱説明書</div>
+    </div>
+    <div class="spacer"></div>
+    <a href="index.html">ポータルへ</a>
+    <span id="admin-link" hidden><a href="shiryo_admin.html">登録</a></span>
+    <button class="link" data-logout hidden id="logout-btn">ログアウト</button>
+  </div>
+
+  <div id="login-slot"></div>
+
+  <div id="main" hidden>
+    <div class="toolbar">
+      <input id="q" type="search" placeholder="会社名・氏名・電話番号・機材名などで検索" autocomplete="off">
+      <div class="tabs" id="tabs"></div>
+      <div class="count" id="count">読み込んでいます…</div>
+    </div>
+    <ul class="list" id="list"></ul>
+    <div class="pad muted" style="text-align:right;"><span data-user></span> でログイン中</div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-head">
+    <h2 id="dlg-title"></h2>
+    <button class="btn sub" id="dlg-close" type="button">閉じる</button>
+  </div>
+  <div class="dlg-body" id="dlg-body"></div>
+</dialog>
+
+<script type="module">
+import {
+  db, storage, TYPES, FIELDS, esc, normalize, buildSearchText, setupLogin, canEdit, BASE_CSS, LOGIN_HTML
+} from './shiryo_common.js';
+import { collection, query, where, orderBy, getDocs, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { ref, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
+
+document.getElementById('base-css').textContent = BASE_CSS;
+document.getElementById('login-slot').innerHTML = LOGIN_HTML;
+
+let items = [];
+let currentType = 'all';
+const CACHE_PREFIX = 'shiryo_cache_v1_';
+
+// 前回の読み込み以降に変わったものだけを取りに行く（読み取り回数の節約）
+async function sync(uid) {
+  const key = CACHE_PREFIX + uid;
+  let cache = { last: 0, items: {} };
+  try { cache = JSON.parse(localStorage.getItem(key)) || cache; } catch {}
+
+  const col = collection(db, 'shiryo_items');
+  const q = cache.last
+    ? query(col, where('updatedAt', '>', Timestamp.fromMillis(cache.last)), orderBy('updatedAt'))
+    : query(col, orderBy('updatedAt'));
+  const snap = await getDocs(q);
+  snap.forEach(d => {
+    const data = d.data();
+    const ms = data.updatedAt?.toMillis?.() || 0;
+    if (ms > cache.last) cache.last = ms;
+    if (data.deleted) { delete cache.items[d.id]; return; }
+    delete data.updatedAt; delete data.createdAt;
+    cache.items[d.id] = { id: d.id, ...data };
+  });
+  try { localStorage.setItem(key, JSON.stringify(cache)); } catch { /* 容量不足のときは毎回全件読み込みになるだけ */ }
+
+  items = Object.values(cache.items).map(it => ({ ...it, _s: it.searchText || buildSearchText(it) }));
+  items.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(a.title || '').localeCompare(String(b.title || ''), 'ja'));
+}
+
+function titleOf(it) {
+  if (it.title) return it.title;
+  if (it.type === 'meishi') return [it.company, it.person].filter(Boolean).join('　') || '（名刺）';
+  if (it.type === 'fax') return [it.company, it.subject].filter(Boolean).join('　') || '（FAX）';
+  return [it.equipment, it.model].filter(Boolean).join('　') || '（取説）';
+}
+function subOf(it) {
+  if (it.type === 'meishi') return [it.dept, it.tel || it.mobile].filter(Boolean).join('　');
+  if (it.type === 'fax') return [it.person, it.note].filter(Boolean).join('　');
+  return [it.maker, it.location].filter(Boolean).join('　');
+}
+
+function renderTabs() {
+  const counts = { all: items.length };
+  for (const it of items) counts[it.type] = (counts[it.type] || 0) + 1;
+  const tabs = [['all', 'すべて'], ...Object.entries(TYPES).map(([k, v]) => [k, v.label])];
+  document.getElementById('tabs').innerHTML = tabs.map(([k, label]) =>
+    `<button class="tab ${k === currentType ? 'on' : ''}" data-type="${k}">${esc(label)}<span class="n">${counts[k] || 0}</span></button>`
+  ).join('');
+}
+
+function render() {
+  const words = normalize(document.getElementById('q').value).length
+    ? document.getElementById('q').value.split(/[\s　]+/).map(normalize).filter(Boolean) : [];
+  const hits = items.filter(it =>
+    (currentType === 'all' || it.type === currentType) && words.every(w => it._s.includes(w)));
+  document.getElementById('count').textContent = `${hits.length} 件`;
+  const list = document.getElementById('list');
+  if (!hits.length) {
+    list.innerHTML = `<li class="empty">${items.length ? '該当する資料がありません' : 'まだ資料が登録されていません'}</li>`;
+    return;
+  }
+  list.innerHTML = hits.slice(0, 300).map(it => `
+    <li class="row" data-id="${esc(it.id)}">
+      <div class="ic">${TYPES[it.type]?.icon || '📄'}</div>
+      <div class="body">
+        <div class="t">${esc(titleOf(it))}</div>
+        <div class="s">${esc(subOf(it))}</div>
+      </div>
+      <div class="d">${esc(it.date || '')}</div>
+    </li>`).join('') + (hits.length > 300 ? `<li class="empty">先頭300件を表示しています。検索語を足して絞り込んでください。</li>` : '');
+}
+
+function linkify(k, v) {
+  const s = esc(v);
+  if (['tel', 'mobile'].includes(k)) return `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ''))}">${s}</a>`;
+  if (k === 'email') return `<a href="mailto:${s}">${s}</a>`;
+  if (k === 'url' && /^https?:\/\//.test(v)) return `<a href="${s}" target="_blank" rel="noopener">${s}</a>`;
+  return s;
+}
+
+async function openItem(id) {
+  const it = items.find(x => x.id === id);
+  if (!it) return;
+  document.getElementById('dlg-title').textContent = `${TYPES[it.type]?.icon || ''} ${titleOf(it)}`;
+  const rows = [...(FIELDS[it.type] || []), ['date', '日付'], ['tags', 'タグ'], ['note', 'メモ']]
+    .filter(([k]) => it[k] && (!Array.isArray(it[k]) || it[k].length))
+    .map(([k, label]) => `<dt>${esc(label)}</dt><dd>${Array.isArray(it[k]) ? esc(it[k].join('、')) : linkify(k, it[k])}</dd>`).join('');
+  const body = document.getElementById('dlg-body');
+  body.innerHTML = `<dl class="kv">${rows}</dl><div class="files" id="dlg-files"></div>` +
+    (it.text ? `<div class="text-box">${esc(it.text)}</div>` : '');
+  document.getElementById('dlg').showModal();
+
+  const box = document.getElementById('dlg-files');
+  for (const f of it.files || []) {
+    const el = document.createElement('div');
+    el.className = 'muted';
+    el.textContent = `${f.name} を読み込んでいます…`;
+    box.appendChild(el);
+    try {
+      const url = await getDownloadURL(ref(storage, f.path));
+      if ((f.mime || '').startsWith('image/')) {
+        el.innerHTML = `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="${esc(f.name)}" loading="lazy"></a>`;
+      } else {
+        el.innerHTML = `<a class="file" href="${esc(url)}" target="_blank" rel="noopener">📎 ${esc(f.name)}（${Math.round((f.size || 0) / 1024)}KB）を開く</a>`;
+      }
+    } catch {
+      el.textContent = `${f.name} を開けませんでした。`;
+    }
+  }
+}
+
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('tabs').addEventListener('click', e => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  currentType = b.dataset.type; renderTabs(); render();
+});
+document.getElementById('list').addEventListener('click', e => {
+  const r = e.target.closest('.row'); if (r) openItem(r.dataset.id);
+});
+document.getElementById('dlg-close').addEventListener('click', () => document.getElementById('dlg').close());
+
+setupLogin({
+  onReady: async (user, member) => {
+    document.getElementById('logout-btn').hidden = false;
+    document.getElementById('admin-link').hidden = !canEdit(member);
+    try {
+      await sync(user.uid);
+    } catch (e) {
+      console.error(e);
+      document.getElementById('count').textContent = '資料の読み込みに失敗しました。時間をおいて再読み込みしてください。';
+      return;
+    }
+    renderTabs(); render();
+    document.getElementById('q').focus();
+  }
+});
+</script>
+</body>
+</html>

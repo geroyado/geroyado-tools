@@ -1,0 +1,34 @@
+rules_version = '2';
+// 資料庫（名刺・FAX・取説）用 Cloud Storage ルール — プロジェクト gero-room-status
+// Firestore の shiryo_members を参照して権限を判定する。
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedInWithPassword() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function memberPath() {
+      return /databases/(default)/documents/shiryo_members/$(request.auth.uid);
+    }
+    function isMember() {
+      return signedInWithPassword() && firestore.exists(memberPath());
+    }
+    function isEditor() {
+      return isMember() && firestore.get(memberPath()).data.role in ['editor', 'admin'];
+    }
+
+    match /shiryo/{itemId}/{fileName} {
+      allow read: if isMember();
+      allow create: if isEditor()
+                    && request.resource.size < 30 * 1024 * 1024
+                    && (request.resource.contentType.matches('image/.*')
+                        || request.resource.contentType == 'application/pdf');
+      allow update, delete: if false;
+    }
+
+    // それ以外の場所は誰も読み書きできない
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

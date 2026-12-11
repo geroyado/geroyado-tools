@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>資料庫 登録・管理 — 下呂観光ホテル</title>
+<style id="base-css"></style>
+<style>
+  .seg { display: flex; border-bottom: 0.5px solid var(--border); }
+  .seg button { flex: 1; font: inherit; font-size: 13px; padding: 12px 8px; background: none; border: none; cursor: pointer;
+                color: var(--text-secondary); border-bottom: 2px solid transparent; }
+  .seg button.on { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 500; }
+  .drop { border: 1.5px dashed var(--border-med); border-radius: var(--radius-lg); padding: 28px 16px; text-align: center;
+          font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+  .drop.over { background: var(--bg-secondary); border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 14px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 0.5px solid var(--border); vertical-align: top; }
+  th { color: var(--text-tertiary); font-weight: 400; }
+  td.warn { color: var(--danger); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+  .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; align-items: center; }
+  .progress { font-size: 12px; color: var(--text-secondary); margin-top: 10px; white-space: pre-wrap; }
+  .mini { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid var(--border-med);
+          background: var(--bg-card); color: var(--text-primary); cursor: pointer; }
+  .mini.danger { color: var(--danger); }
+  .files-now { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div>
+      <h1>資料庫 登録・管理</h1>
+      <div class="header-sub">名刺・FAX・取扱説明書</div>
+    </div>
+    <div class="spacer"></div>
+    <a href="shiryo.html">資料庫へ</a>
+    <button class="link" data-logout hidden>ログアウト</button>
+  </div>
+
+  <div id="login-slot"></div>
+
+  <div id="main" hidden>
+    <div class="seg" id="seg">
+      <button data-tab="import" class="on">一括取り込み</button>
+      <button data-tab="single">1件ずつ登録</button>
+      <button data-tab="manage">登録済みの管理</button>
+    </div>
+
+    <!-- 一括取り込み -->
+    <section id="tab-import" class="pad">
+      <p style="font-size:13px; line-height:1.7;">Claudeが作った取り込み用ファイル（.zip）をここに入れてください。中身を確認してから登録できます。</p>
+      <div class="drop" id="drop" style="margin-top:12px;">
+        ここに .zip ファイルをドラッグ<br><span class="muted">またはクリックして選択</span>
+        <input type="file" id="zip-input" accept=".zip" hidden>
+      </div>
+      <div id="preview"></div>
+      <div class="actions" id="import-actions" hidden>
+        <button class="btn" id="import-go">チェックした資料を登録する</button>
+        <button class="btn sub" id="import-cancel">やめる</button>
+      </div>
+      <div class="progress" id="import-progress"></div>
+    </section>
+
+    <!-- 1件ずつ登録・編集 -->
+    <section id="tab-single" class="pad" hidden>
+      <div id="edit-banner" class="muted" hidden style="margin-bottom:8px;"></div>
+      <label for="f-type">種別</label>
+      <select id="f-type"></select>
+      <div class="grid2" id="f-fields"></div>
+      <div class="grid2">
+        <div><label for="f-date">日付</label><input id="f-date" type="date"></div>
+        <div><label for="f-tags">タグ（読点かスペース区切り）</label><input id="f-tags"></div>
+      </div>
+      <label for="f-note">メモ（スタッフに見えます）</label>
+      <textarea id="f-note"></textarea>
+      <label for="f-text">本文（FAXや取説の読み取り文字。検索に使われます）</label>
+      <textarea id="f-text"></textarea>
+      <label for="f-files">ファイル（画像・PDF。複数可）</label>
+      <input id="f-files" type="file" multiple accept="image/*,application/pdf">
+      <div class="files-now" id="f-files-now"></div>
+      <div class="actions">
+        <button class="btn" id="single-save">登録する</button>
+        <button class="btn sub" id="single-clear">入力を消す</button>
+      </div>
+      <div class="progress" id="single-progress"></div>
+    </section>
+
+    <!-- 管理 -->
+    <section id="tab-manage" class="pad" hidden>
+      <input id="m-q" type="search" placeholder="絞り込み">
+      <div id="m-list"></div>
+    </section>
+
+    <div class="pad muted" style="text-align:right;"><span data-user></span> でログイン中</div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  db, storage, TYPES, FIELDS, esc, normalize, buildSearchText, setupLogin, BASE_CSS, LOGIN_HTML
+} from './shiryo_common.js';
+import {
+  collection, doc, setDoc, updateDoc, getDocs, query, orderBy, serverTimestamp, arrayUnion
+} from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { ref, uploadBytes } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
+
+document.getElementById('base-css').textContent = BASE_CSS;
+document.getElementById('login-slot').innerHTML = LOGIN_HTML;
+
+let me = null, member = null;
+let existing = [];      // 登録済み（管理・重複チェック用）
+let pending = [];       // 取り込み待ち
+let editingId = null;
+
+// ---------- 共通処理 ----------
+const MAX_SIDE = 2000;
+// 大きな写真は縮小してJPEGにする（容量と表示速度のため）
+async function prepareFile(blob, name) {
+  const mime = blob.type || guessMime(name);
+  if (!mime.startsWith('image/') || mime === 'image/gif' || mime === 'image/svg+xml') return { blob, name, mime };
+  try {
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && blob.size < 800 * 1024) return { blob, name, mime };
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return { blob: out, name: name.replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg' };
+  } catch {
+    return { blob, name, mime }; // 読めない形式（HEIC等）はそのまま保存
+  }
+}
+function guessMime(name) {
+  const ext = name.toLowerCase().split('.').pop();
+  return { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+           heic: 'image/heic', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff' }[ext] || 'application/octet-stream';
+}
+function safeName(name) {
+  return name.split('/').pop().replace(/[\\/#?%*:|"<>]/g, '_') || 'file';
+}
+async function uploadFiles(id, list) {
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const p = await prepareFile(list[i].blob, list[i].name);
+    const path = `shiryo/${id}/${Date.now()}_${i}_${safeName(p.name)}`;
+    await uploadBytes(ref(storage, path), p.blob, { contentType: p.mime });
+    out.push({ path, name: safeName(p.name), mime: p.mime, size: p.blob.size });
+  }
+  return out;
+}
+function cleanItem(raw) {
+  const it = { type: raw.type };
+  for (const [k] of [...(FIELDS[raw.type] || []), ['date'], ['note'], ['text'], ['title']]) {
+    if (raw[k] != null && String(raw[k]).trim() !== '') it[k] = String(raw[k]).trim();
+  }
+  const tags = Array.isArray(raw.tags) ? raw.tags : String(raw.tags || '').split(/[、,\s　]+/);
+  it.tags = tags.map(t => String(t).trim()).filter(Boolean);
+  return it;
+}
+async function saveNew(raw, fileList) {
+  const it = cleanItem(raw);
+  const r = doc(collection(db, 'shiryo_items'));
+  it.files = await uploadFiles(r.id, fileList);
+  it.searchText = buildSearchText(it);
+  await setDoc(r, { ...it, deleted: false, createdBy: me.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  return r.id;
+}
+function dupKey(it) {
+  if (it.type === 'meishi') return normalize((it.company || '') + (it.person || ''));
+  if (it.type === 'torisetsu') return normalize((it.maker || '') + (it.model || it.equipment || ''));
+  return normalize((it.company || '') + (it.subject || '') + (it.date || ''));
+}
+function label(it) {
+  const f = FIELDS[it.type] || [];
+  return f.slice(0, 2).map(([k]) => it[k]).filter(Boolean).join('　') || it.title || '（名称なし）';
+}
+
+async function loadExisting() {
+  const snap = await getDocs(query(collection(db, 'shiryo_items'), orderBy('updatedAt', 'desc')));
+  existing = [];
+  snap.forEach(d => { const x = d.data(); if (!x.deleted) existing.push({ id: d.id, ...x }); });
+}
+
+// ---------- タブ ----------
+document.getElementById('seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  showTab(b.dataset.tab);
+});
+function showTab(t) {
+  document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
+  for (const k of ['import', 'single', 'manage']) document.getElementById('tab-' + k).hidden = k !== t;
+  if (t === 'manage') renderManage();
+}
+
+// ---------- 一括取り込み ----------
+const drop = document.getElementById('drop');
+const zipInput = document.getElementById('zip-input');
+drop.addEventListener('click', () => zipInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) readZip(e.dataTransfer.files[0]); });
+zipInput.addEventListener('change', () => { if (zipInput.files[0]) readZip(zipInput.files[0]); zipInput.value = ''; });
+
+async function readZip(file) {
+  const prog = document.getElementById('import-progress');
+  prog.textContent = '読み込んでいます…';
+  try {
+    const zip = await JSZip.loadAsync(file);
+    const mf = zip.file(/(^|\/)manifest\.json$/)[0];
+    if (!mf) throw new Error('manifest.json が入っていません');
+    const base = mf.name.replace(/manifest\.json$/, '');
+    const manifest = JSON.parse(await mf.async('string'));
+    const keys = new Set(existing.map(dupKey));
+    pending = [];
+    for (const raw of manifest.items || []) {
+      if (!TYPES[raw.type]) { pending.push({ raw, error: `種別「${raw.type}」が不明です` }); continue; }
+      const files = [], missing = [];
+      for (const fname of raw.files || []) {
+        const zf = zip.file(base + fname);
+        if (!zf) { missing.push(fname); continue; }
+        files.push({ name: fname, blob: new Blob([await zf.async('arraybuffer')], { type: guessMime(fname) }) });
+      }
+      const it = cleanItem(raw);
+      pending.push({ raw, it, files, missing, dup: keys.has(dupKey(it)) && dupKey(it) !== '' });
+    }
+    renderPreview();
+    prog.textContent = '';
+  } catch (err) {
+    prog.textContent = '読み込めませんでした：' + err.message;
+  }
+}
+
+function renderPreview() {
+  const box = document.getElementById('preview');
+  if (!pending.length) { box.innerHTML = '<p class="muted" style="margin-top:12px;">登録する資料が入っていませんでした。</p>'; return; }
+  box.innerHTML = `<table><thead><tr><th></th><th>種別</th><th>内容</th><th>ファイル</th><th>確認</th></tr></thead><tbody>` +
+    pending.map((p, i) => {
+      if (p.error) return `<tr><td></td><td colspan="3">${esc(JSON.stringify(p.raw).slice(0, 80))}</td><td class="warn">${esc(p.error)}</td></tr>`;
+      const notes = [];
+      if (p.dup) notes.push('同じものが登録済みかもしれません');
+      if (p.missing.length) notes.push('ファイルが見つかりません：' + p.missing.join('、'));
+      return `<tr>
+        <td><input type="checkbox" data-i="${i}" ${p.dup || p.missing.length ? '' : 'checked'}></td>
+        <td>${TYPES[p.it.type].icon} ${esc(TYPES[p.it.type].label)}</td>
+        <td>${esc(label(p.it))}${p.it.date ? `<div class="muted">${esc(p.it.date)}</div>` : ''}</td>
+        <td>${p.files.length}</td>
+        <td class="${notes.length ? 'warn' : ''}">${esc(notes.join(' / ') || 'OK')}</td>
+      </tr>`;
+    }).join('') + '</tbody></table>';
+  document.getElementById('import-actions').hidden = false;
+}
+
+document.getElementById('import-cancel').addEventListener('click', () => {
+  pending = []; document.getElementById('preview').innerHTML = '';
+  document.getElementById('import-actions').hidden = true;
+});
+document.getElementById('import-go').addEventListener('click', async () => {
+  const idx = [...document.querySelectorAll('#preview input[type=checkbox]:checked')].map(c => +c.dataset.i);
+  if (!idx.length) return;
+  if (!confirm(`${idx.length} 件を登録します。よろしいですか。`)) return;
+  const btn = document.getElementById('import-go'); btn.disabled = true;
+  const prog = document.getElementById('import-progress');
+  let ok = 0; const errors = [];
+  for (const i of idx) {
+    const p = pending[i];
+    prog.textContent = `登録中… ${ok + errors.length + 1} / ${idx.length}　${label(p.it)}`;
+    try { await saveNew(p.it, p.files); ok++; }
+    catch (err) { errors.push(`${label(p.it)}：${err.code || err.message}`); }
+  }
+  btn.disabled = false;
+  prog.textContent = `${ok} 件を登録しました。` + (errors.length ? `\n登録できなかったもの：\n${errors.join('\n')}` : '');
+  pending = []; document.getElementById('preview').innerHTML = '';
+  document.getElementById('import-actions').hidden = true;
+  await loadExisting();
+});
+
+// ---------- 1件ずつ登録・編集 ----------
+const fType = document.getElementById('f-type');
+fType.innerHTML = Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v.icon} ${esc(v.label)}</option>`).join('');
+function renderFields(values = {}) {
+  document.getElementById('f-fields').innerHTML = (FIELDS[fType.value] || []).map(([k, l]) =>
+    `<div><label for="fx-${k}">${esc(l)}</label><input id="fx-${k}" data-k="${k}" value="${esc(values[k] || '')}"></div>`).join('');
+}
+fType.addEventListener('change', () => renderFields());
+renderFields();
+
+function clearForm() {
+  editingId = null;
+  renderFields();
+  for (const id of ['f-date', 'f-tags', 'f-note', 'f-text']) document.getElementById(id).value = '';
+  document.getElementById('f-files').value = '';
+  document.getElementById('f-files-now').textContent = '';
+  document.getElementById('edit-banner').hidden = true;
+  document.getElementById('single-save').textContent = '登録する';
+  fType.disabled = false;
+}
+function formValues() {
+  const v = { type: fType.value };
+  document.querySelectorAll('#f-fields input').forEach(i => v[i.dataset.k] = i.value);
+  v.date = document.getElementById('f-date').value;
+  v.tags = document.getElementById('f-tags').value;
+  v.note = document.getElementById('f-note').value;
+  v.text = document.getElementById('f-text').value;
+  return v;
+}
+document.getElementById('single-clear').addEventListener('click', clearForm);
+document.getElementById('single-save').addEventListener('click', async () => {
+  const prog = document.getElementById('single-progress');
+  const v = formValues();
+  const fileList = [...document.getElementById('f-files').files].map(f => ({ name: f.name, blob: f }));
+  const it = cleanItem(v);
+  if (!label(it) || label(it) === '（名称なし）') { prog.textContent = '名称（会社名や機材名など）を入れてください。'; return; }
+  const btn = document.getElementById('single-save'); btn.disabled = true;
+  prog.textContent = '保存しています…';
+  try {
+    if (editingId) {
+      const old = existing.find(x => x.id === editingId) || {};
+      const upd = {};
+      for (const [k] of [...(FIELDS[it.type] || []), ['date'], ['note'], ['text']]) upd[k] = it[k] || '';
+      upd.tags = it.tags;
+      const added = await uploadFiles(editingId, fileList);
+      const merged = { ...old, ...upd, files: [...(old.files || []), ...added] };
+      upd.searchText = buildSearchText(merged);
+      if (added.length) upd.files = arrayUnion(...added);
+      upd.updatedAt = serverTimestamp();
+      await updateDoc(doc(db, 'shiryo_items', editingId), upd);
+      prog.textContent = '更新しました。';
+    } else {
+      await saveNew(it, fileList);
+      prog.textContent = '登録しました。';
+    }
+    clearForm();
+    await loadExisting();
+  } catch (err) {
+    prog.textContent = '保存できませんでした：' + (err.code || err.message);
+  } finally { btn.disabled = false; }
+});
+
+function startEdit(id) {
+  const it = existing.find(x => x.id === id); if (!it) return;
+  editingId = id;
+  fType.value = it.type; fType.disabled = true;
+  renderFields(it);
+  document.getElementById('f-date').value = it.date || '';
+  document.getElementById('f-tags').value = (it.tags || []).join('、');
+  document.getElementById('f-note').value = it.note || '';
+  document.getElementById('f-text').value = it.text || '';
+  document.getElementById('f-files-now').textContent = (it.files || []).length
+    ? '登録済みのファイル：' + it.files.map(f => f.name).join('、') + '（ここで選んだファイルは追加されます）' : '';
+  document.getElementById('edit-banner').textContent = `「${label(it)}」を編集しています。`;
+  document.getElementById('edit-banner').hidden = false;
+  document.getElementById('single-save').textContent = '更新する';
+  document.getElementById('single-progress').textContent = '';
+  showTab('single');
+}
+
+// ---------- 管理 ----------
+function renderManage() {
+  const words = document.getElementById('m-q').value.split(/[\s　]+/).map(normalize).filter(Boolean);
+  const rows = existing.filter(it => words.every(w => (it.searchText || '').includes(w))).slice(0, 200);
+  document.getElementById('m-list').innerHTML = rows.length ? `<table><tbody>` + rows.map(it => `
+    <tr>
+      <td>${TYPES[it.type]?.icon || ''}</td>
+      <td>${esc(label(it))}<div class="muted">${esc(it.date || '')}</div></td>
+      <td style="white-space:nowrap; text-align:right;">
+        <button class="mini" data-edit="${esc(it.id)}">編集</button>
+        ${member.role === 'admin' ? `<button class="mini danger" data-del="${esc(it.id)}">削除</button>` : ''}
+      </td>
+    </tr>`).join('') + `</tbody></table>` : '<p class="muted" style="margin-top:12px;">該当なし</p>';
+}
+document.getElementById('m-q').addEventListener('input', renderManage);
+document.getElementById('m-list').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) { startEdit(ed.dataset.edit); return; }
+  const del = e.target.closest('[data-del]'); if (!del) return;
+  const it = existing.find(x => x.id === del.dataset.del);
+  if (!confirm(`「${label(it)}」を資料庫から削除します。スタッフの画面からも消えます。よろしいですか。`)) return;
+  try {
+    // 履歴を残すため、データは消さずに「削除済み」の印を付ける
+    await updateDoc(doc(db, 'shiryo_items', it.id), { deleted: true, deletedBy: me.uid, updatedAt: serverTimestamp() });
+    await loadExisting(); renderManage();
+  } catch (err) { alert('削除できませんでした：' + (err.code || err.message)); }
+});
+
+setupLogin({
+  requireEditor: true,
+  onReady: async (user, m) => {
+    me = user; member = m;
+    document.querySelector('[data-logout]').hidden = false;
+    try { await loadExisting(); } catch (e) { console.error(e); }
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+rules_version = '2';
+// 資料庫（名刺・FAX・取説）用 Firestore ルール — プロジェクト gero-room-status
+// ・匿名ログイン（既存ツールが使用）では読めない。メール＋パスワードでログインし、
+//   shiryo_members に登録された人だけが読める。
+// ・shiryo_members はFirebaseコンソールからのみ編集する（画面からは変更不可）。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedInWithPassword() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function memberDoc() {
+      return /databases/$(database)/documents/shiryo_members/$(request.auth.uid);
+    }
+    function isMember() {
+      return signedInWithPassword() && exists(memberDoc());
+    }
+    function role() {
+      return get(memberDoc()).data.role;
+    }
+    function isEditor() { return isMember() && role() in ['editor', 'admin']; }
+    function isAdmin()  { return isMember() && role() == 'admin'; }
+
+    match /shiryo_members/{uid} {
+      allow read: if signedInWithPassword() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /shiryo_items/{id} {
+      allow read: if isMember();
+      allow create: if isEditor()
+                    && request.resource.data.type in ['meishi', 'fax', 'torisetsu']
+                    && request.resource.data.get('deleted', false) == false;
+      // 「削除済み」の印を付けられるのは管理者だけ
+      allow update: if isEditor()
+                    && (request.resource.data.get('deleted', false) == false || isAdmin());
+      allow delete: if false;
+    }
+  }
+}
