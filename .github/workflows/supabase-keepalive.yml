@@ -1,0 +1,27 @@
+# Supabase（geroyado-haccp）の無料プラン自動停止を防ぐための定期アクセス
+# 7日間アクセスがないと停止されるため、3日おきにHACCP記録テーブルを1件だけ読みに行く。
+# 接続先とキーは haccp.html に記載の公開用（anon）キーと同じもの。
+name: Supabase keep-alive (HACCP)
+
+on:
+  schedule:
+    - cron: '17 0 */3 * *'   # 3日おき 09:17 JST頃（UTC 00:17）
+  workflow_dispatch:          # Actions画面から手動実行も可能
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one HACCP record
+        env:
+          SUPABASE_URL: https://grfadivifbeegsvuseoc.supabase.co
+          SUPABASE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdyZmFkaXZpZmJlZWdzdnVzZW9jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3NDM5MTEsImV4cCI6MjA5MzMxOTkxMX0.KtkVb9GkxIYaZqvoi-M7gWerM5TbRhy4ELAR-4GhYXQ
+        run: |
+          status=$(curl -s -o /tmp/res.txt -w '%{http_code}' \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_KEY" \
+            "$SUPABASE_URL/rest/v1/haccp_records?select=record_type&limit=1")
+          echo "HTTP $status"
+          head -c 200 /tmp/res.txt; echo
+          # 失敗時はジョブを失敗扱いにし、GitHubから通知メールが届くようにする
+          test "$status" = "200"
