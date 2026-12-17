@@ -1,5 +1,5 @@
 rules_version = '2';
-// 資料庫（名刺・FAX・取説）用 Firestore ルール — プロジェクト geroyado-database
+// 資料庫（名刺・FAX・取説・参考資料）用 Firestore ルール — プロジェクト geroyado-database
 // ・匿名ログインでは読めない。メール＋パスワードでログインし、
 //   shiryo_members に登録された人だけが読める。
 // ・shiryo_members はFirebaseコンソールからのみ編集する（画面からは変更不可）。
@@ -29,7 +29,7 @@ service cloud.firestore {
     match /shiryo_items/{id} {
       allow read: if isMember();
       allow create: if isEditor()
-                    && request.resource.data.type in ['meishi', 'fax', 'torisetsu']
+                    && request.resource.data.type in ['meishi', 'fax', 'torisetsu', 'sankou']
                     && request.resource.data.get('deleted', false) == false
                     && request.resource.data.createdBy == request.auth.uid
                     && request.resource.data.updatedBy == request.auth.uid;

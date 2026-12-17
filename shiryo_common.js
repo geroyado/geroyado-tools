@@ -1,4 +1,4 @@
-// 資料庫（名刺・FAX・取説）共通モジュール
+// 資料庫（名刺・FAX・取説・参考資料）共通モジュール
 // Firebaseプロジェクト: geroyado-database（資料庫専用。Firestore と Cloud Storage を使用）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
@@ -28,6 +28,7 @@ export const TYPES = {
   meishi:    { label: '名刺',   icon: '📇' },
   fax:       { label: 'FAX',    icon: '📠' },
   torisetsu: { label: '取説',   icon: '📘' },
+  sankou:    { label: '参考資料', icon: '📊' },
 };
 
 // 種別ごとの入力項目（表示順）
@@ -43,6 +44,9 @@ export const FIELDS = {
   torisetsu: [
     ['equipment', '機材名'], ['maker', 'メーカー'], ['model', '型番'], ['location', '設置場所'],
     ['vendor', '購入先・保守業者'], ['tel', '問い合わせ電話'],
+  ],
+  sankou: [
+    ['title', '資料名'], ['company', '発行元'], ['meeting', '会議・行事名'],
   ],
 };
 export const COMMON_FIELDS = [['date', '日付'], ['tags', 'タグ'], ['note', 'メモ'], ['text', '本文（読み取り）']];

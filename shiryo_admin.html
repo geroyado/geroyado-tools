@@ -34,7 +34,7 @@
   <div class="header">
     <div>
       <h1>資料庫 登録・管理</h1>
-      <div class="header-sub">名刺・FAX・取扱説明書</div>
+      <div class="header-sub">名刺・FAX・取扱説明書・参考資料</div>
     </div>
     <div class="spacer"></div>
     <a href="shiryo.html">資料庫へ</a>
@@ -192,10 +192,12 @@ async function saveNew(raw, fileList) {
 function dupKey(it) {
   if (it.type === 'meishi') return normalize((it.company || '') + (it.person || ''));
   if (it.type === 'torisetsu') return normalize((it.maker || '') + (it.model || it.equipment || ''));
+  if (it.type === 'sankou') return normalize((it.title || '') + (it.date || ''));
   return normalize((it.company || '') + (it.subject || '') + (it.date || ''));
 }
 function label(it) {
   const f = FIELDS[it.type] || [];
+  if (it.type === 'sankou' && it.title) return it.title;
   return f.slice(0, 2).map(([k]) => it[k]).filter(Boolean).join('　') || it.title || '（名称なし）';
 }
 

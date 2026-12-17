@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>資料庫（名刺・FAX・取説） — 下呂観光ホテル</title>
+<title>資料庫（名刺・FAX・取説・参考資料） — 下呂観光ホテル</title>
 <style id="base-css"></style>
 <style>
   .toolbar { padding: 14px 20px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 0.5px solid var(--border); }
@@ -52,7 +52,7 @@
   <div class="header">
     <div>
       <h1>資料庫</h1>
-      <div class="header-sub">名刺・FAX・取扱説明書</div>
+      <div class="header-sub">名刺・FAX・取扱説明書・参考資料</div>
     </div>
     <div class="spacer"></div>
     <a href="index.html">ポータルへ</a>
@@ -64,7 +64,7 @@
 
   <div id="main" hidden>
     <div class="toolbar">
-      <input id="q" type="search" placeholder="会社名・氏名・電話番号・機材名などで検索" autocomplete="off">
+      <input id="q" type="search" placeholder="会社名・氏名・電話番号・機材名・資料名などで検索" autocomplete="off">
       <div class="tabs" id="tabs"></div>
       <div class="count" id="count">読み込んでいます…</div>
     </div>
@@ -130,6 +130,7 @@ function titleOf(it) {
 function subOf(it) {
   if (it.type === 'meishi') return [it.dept, it.tel || it.mobile].filter(Boolean).join('　');
   if (it.type === 'fax') return [it.person, it.note].filter(Boolean).join('　');
+  if (it.type === 'sankou') return [it.company, it.meeting].filter(Boolean).join('　');
   return [it.maker, it.location].filter(Boolean).join('　');
 }
 

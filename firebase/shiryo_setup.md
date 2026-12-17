@@ -1,4 +1,4 @@
-# 資料庫（名刺・FAX・取説）初期設定手順
+# 資料庫（名刺・FAX・取説・参考資料）初期設定手順
 
 対象プロジェクト：**geroyado-database**（資料庫専用。客室状況ボード等の既存ツールとは別プロジェクト）
 
@@ -49,7 +49,9 @@ files/…（画像・PDF）
     { "type": "fax", "company": "〇〇商店", "subject": "年末年始の配送について",
       "date": "2026-12-10", "text": "（読み取った本文）", "files": ["files/fax_20261210.pdf"] },
     { "type": "torisetsu", "equipment": "業務用食器洗浄機", "maker": "〇〇", "model": "XX-100",
-      "location": "本館厨房", "files": ["files/xx100.pdf"] }
+      "location": "本館厨房", "files": ["files/xx100.pdf"] },
+    { "type": "sankou", "title": "〇〇会議資料", "company": "〇〇", "meeting": "〇〇会議",
+      "date": "2026-12-16", "files": ["files/kaigi.pdf"] }
   ]
 }
 ```
