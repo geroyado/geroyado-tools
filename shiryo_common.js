@@ -160,7 +160,12 @@ export const BASE_CSS = `
   .header h1 { font-size: 15px; font-weight: 500; }
   .header-sub { font-size: 11px; color: #8fa3bb; }
   .header .spacer { flex: 1; }
-  .header a, .header button.link { color: #b9c8d8; font-size: 12px; background: none; border: none; cursor: pointer; text-decoration: none; font-family: inherit; }
+  .header a, .header button.link { color: #b9c8d8; font-size: 12px; background: none; border: none; cursor: pointer; text-decoration: none; font-family: inherit;
+            display: inline-flex; align-items: center; height: 28px; padding: 0 8px; line-height: 1; border-radius: 6px; }
+  .header span > a { display: inline-flex; }
+  .header a:hover, .header button.link:hover { background: rgba(255,255,255,0.08); }
+  .header a:focus { outline: none; }
+  .header a:focus-visible, .header button.link:focus-visible { outline: 2px solid #8fa3bb; outline-offset: 1px; }
   .pad { padding: 20px; }
   label { display: block; font-size: 12px; color: var(--text-secondary); margin: 12px 0 4px; }
   input, select, textarea { width: 100%; font: inherit; font-size: 14px; padding: 9px 10px; border-radius: var(--radius-md);
