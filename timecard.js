@@ -114,7 +114,7 @@ const tick=()=>{const c=$('clock');if(c)c.textContent=new Date(Date.now()+J).toI
 
 const dlg=h=>{$('dlg').innerHTML=h;$('dlg').showModal()};
 function edit(d){const A=isAdmin();if(d&&locked(d))return toast('確定済みの月です。'+(A?'確認・設定の画面で解除してください':'管理者に連絡してください'));
-  const has=d&&db.days[d],y=has||{type:'n',s:720,e:1260,b:[{s:900,e:960}]};
+  const has=d&&db.days[d],y=has||{type:'n',s:null,e:null,b:[]};
   dlg(`<h2 id="dt">${A?'打刻を修正・追加':'打刻の修正を申請'}</h2><div class="g2"><label class="f">日付<input type="date" id="ed" value="${d}" max="${today()}" ${has?'disabled':''}></label><label class="f">区分<select id="et">${Object.keys(TYPE).map(k=>`<option value="${k}" ${y.type===k?'selected':''}>${TYPE[k]}</option>`).join('')}</select></label>
   <label class="f">開始<input type="time" id="es" value="${tv(y.s)}"></label><label class="f">終了（開始より前の時刻は翌日扱い）<input type="time" id="ee" value="${tv(y.e)}"></label></div>
   <p style="margin-top:12px;font-size:14px">中抜け・休憩</p>${Array.from({length:Math.max(4,y.b.length+1)},(_,i)=>y.b[i]||{}).map((b,i)=>`<div class="row br" style="flex-wrap:nowrap;margin-top:6px"><input type="time" aria-label="休憩${i+1}の開始" value="${tv(b.s)}">〜<input type="time" aria-label="休憩${i+1}の終了" value="${tv(b.e)}"></div>`).join('')}
