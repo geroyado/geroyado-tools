@@ -46,5 +46,101 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+
+    // ───── 在宅勤務タイムカード ─────
+    // 本人と管理者（shiryo_members の role が admin）だけが読める。資料庫の viewer / editor には見えない。
+    // 打刻・修正・操作記録は追記のみで、書き換えも削除も誰もできない。
+    function tcMember() {
+      return /databases/$(database)/documents/tc_members/$(request.auth.uid);
+    }
+    function tcSelf(emp) {
+      return signedInWithPassword() && exists(tcMember())
+             && get(tcMember()).data.emp == emp && get(tcMember()).data.active == true;
+    }
+    function tcSee(emp) { return tcSelf(emp) || isAdmin(); }
+    // 記録者は本人のID、時刻はサーバーの時刻しか書けない
+    function tcSigned() {
+      return request.resource.data.by == request.auth.uid && request.resource.data.at == request.time;
+    }
+    function tcLock(emp, month) {
+      return /databases/$(database)/documents/tc_staff/$(emp)/locks/$(month);
+    }
+    // 確定済みの月ではないこと
+    function tcOpen(emp, date) {
+      return date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+             && (!exists(tcLock(emp, date[0:7])) || get(tcLock(emp, date[0:7])).data.locked == false);
+    }
+    // 打刻できるのは日本時間の当日と、日付をまたいだ場合の前日だけ
+    function tcToday(date) {
+      let d = timestamp.date(int(date[0:4]), int(date[5:7]), int(date[8:10]));
+      let now = request.time + duration.value(9, 'h');
+      return now >= d && now < d + duration.value(48, 'h');
+    }
+
+    match /tc_members/{uid} {
+      allow read: if signedInWithPassword() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isAdmin() && request.resource.data.role == 'staff';
+      allow delete: if false;
+    }
+
+    match /tc_staff/{emp} {
+      allow read: if tcSee(emp);
+      allow create, update: if isAdmin();
+      allow delete: if false;
+
+      match /events/{id} {
+        allow read: if tcSee(emp);
+        allow create: if tcSelf(emp) && tcSigned()
+                      && request.resource.data.keys().hasOnly(['date', 'kind', 'at', 'by'])
+                      && request.resource.data.kind in ['start', 'out', 'back', 'end']
+                      && tcOpen(emp, request.resource.data.date)
+                      && tcToday(request.resource.data.date);
+        allow update, delete: if false;
+      }
+      match /fixes/{id} {
+        allow read: if tcSee(emp);
+        allow create: if isAdmin() && tcSigned()
+                      && request.resource.data.why.size() > 0
+                      && tcOpen(emp, request.resource.data.date);
+        allow update, delete: if false;
+      }
+      match /notes/{date} {
+        allow read: if tcSee(emp);
+        allow create, update: if tcSee(emp) && tcSigned()
+                      && request.resource.data.date == date && tcOpen(emp, date);
+        allow delete: if false;
+      }
+      match /outs/{id} {
+        allow read: if tcSee(emp);
+        allow create: if tcSee(emp) && tcSigned() && request.resource.data.void == false
+                      && tcOpen(emp, request.resource.data.date);
+        // 後からできるのは取り消しの印を付けることだけ
+        allow update: if tcSee(emp) && tcOpen(emp, resource.data.date)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['void', 'voidAt', 'voidBy'])
+                      && request.resource.data.void == true
+                      && request.resource.data.voidBy == request.auth.uid
+                      && request.resource.data.voidAt == request.time;
+        allow delete: if false;
+      }
+      match /reqs/{id} {
+        allow read: if tcSee(emp);
+        allow create: if tcSelf(emp) && tcSigned() && request.resource.data.status == 'pending';
+        allow update: if isAdmin() && resource.data.status == 'pending'
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneBy'])
+                      && request.resource.data.status in ['ok', 'ng']
+                      && request.resource.data.doneBy == request.auth.uid;
+        allow delete: if false;
+      }
+      match /locks/{month} {
+        allow read: if tcSee(emp);
+        allow create, update: if isAdmin() && tcSigned();
+        allow delete: if false;
+      }
+      match /log/{id} {
+        allow read: if isAdmin();
+        allow create: if isAdmin() && tcSigned();
+        allow update, delete: if false;
+      }
+    }
   }
 }
