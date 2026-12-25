@@ -70,7 +70,22 @@ export const punch = (emp, date, kind) => addDoc(sub(emp, 'events'), { date, kin
 export const saveNote = (emp, date, n) => setDoc(doc(sub(emp, 'notes'), date), { date, cat: n.cat, memo: n.memo, trip: n.trip, ...sign() });
 export const addOut = (emp, date, o) => addDoc(sub(emp, 'outs'), { date, t: o.t, k: o.k, w: o.w, void: false, ...sign() });
 export const voidOut = (emp, id) => updateDoc(doc(sub(emp, 'outs'), id), { void: true, voidAt: serverTimestamp(), voidBy: by() });
-export const request = (emp, date, v, why) => addDoc(sub(emp, 'reqs'), { date, v, why, status: 'pending', ...sign() });
+export const request = (emp, date, v, why, from = '') => addDoc(sub(emp, 'reqs'), { date, v, why, from, status: 'pending', ...sign() });
+
+// 記録を別の日へ移す。すべて一度に書き込み、途中で止まって片方だけ残ることを防ぐ
+export function move(emp, { from, to, v, old, note, outs, whyFrom, whyTo, req }) {
+  const b = writeBatch(db);
+  b.set(doc(sub(emp, 'fixes')), { date: from, v: old, why: whyFrom, req: req || '', ...sign() });
+  b.set(doc(sub(emp, 'fixes')), { date: to, v, why: whyTo, req: req || '', ...sign() });
+  b.set(doc(sub(emp, 'notes'), to), { date: to, ...note, ...sign() });
+  b.set(doc(sub(emp, 'notes'), from), { date: from, cat: [], memo: '', trip: '', ...sign() });
+  outs.forEach(o => {
+    b.set(doc(sub(emp, 'outs')), { date: to, t: o.t, k: o.k, w: o.w, void: false, firstAt: o.firstAt || o.at, ...sign() });
+    b.update(doc(sub(emp, 'outs'), o.id), { void: true, voidAt: serverTimestamp(), voidBy: by() });
+  });
+  if (req) b.update(doc(sub(emp, 'reqs'), req), { status: 'ok', doneAt: serverTimestamp(), doneBy: by() });
+  return b.commit();
+}
 
 export function fix(emp, date, v, why, reqId) {
   const b = writeBatch(db);

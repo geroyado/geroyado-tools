@@ -1,5 +1,5 @@
 // 在宅勤務タイムカード 画面（保存とログインは timecard_store.js）
-import * as S from './timecard_store.js?v=4';
+import * as S from './timecard_store.js?v=5';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 日付と時刻はすべて日本時間で扱う
 const p2=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),D=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
@@ -32,7 +32,7 @@ let cur=null;const openEnd=()=>cur?nowMin(cur):0;
 function active(){const t=today(),y=add(t,-1),o=db.days[y];if(o&&!o.void&&o.s!=null&&o.e==null&&nowMin(y)<1740+720)return y;return t}
 const toast=s=>{$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,2600)};
 const locked=d=>db.lock[d.slice(0,7)],isAdmin=()=>me?.role==='admin';
-const outs=y=>y?.out?.length?`<ul class="o">${y.out.map(o=>`<li>${esc(o.t)}<span class="s">　${esc(o.k)}${o.w?'・'+esc(o.w):''}・登録 ${stamp(o.at)}</span></li>`).join('')}</ul>`:'';
+const outs=y=>y?.out?.length?`<ul class="o">${y.out.map(o=>`<li>${esc(o.t)}<span class="s">　${esc(o.k)}${o.w?'・'+esc(o.w):''}・登録 ${stamp(o.firstAt||o.at)}${o.firstAt?'・日付変更 '+stamp(o.at):''}</span></li>`).join('')}</ul>`:'';
 
 // 打刻と修正を時刻順にたどって、その日の状態を組み立てる
 function build(raw){
@@ -92,9 +92,9 @@ function vMonth(){
   <div class="row" style="margin-top:6px"><button class="mini" data-a="edit" data-d="${d}">${A?'打刻を修正':'修正を申請'}</button><button class="mini" data-a="note" data-d="${d}" ${x}>業務を書く</button><button class="mini" data-a="addout" data-d="${d}" ${x}>成果物を追加</button>${y.hist.length?`<button class="mini" data-a="hist" data-d="${d}">履歴を見る</button>`:''}</div></div></div>`}).join('')||'<p>この月の記録はありません。</p>'}</section>`}
 const vOut=()=>`<section class="card">${mbar()}<label class="f">成果物を探す（全期間）<input id="q" type="search" value="${esc(st.q)}" placeholder="資料名、種類、保管場所"></label><div id="ol"></div></section>`;
 function olist(){if(!$('ol'))return;const q=st.q.trim().toLowerCase(),a=Object.keys(db.days).sort().reverse().filter(d=>q||d.startsWith(st.m)).flatMap(d=>db.days[d].void?[]:db.days[d].out.map(o=>({d,o}))).filter(x=>!q||[x.o.t,x.o.k,x.o.w].join(' ').toLowerCase().includes(q));
-  $('ol').innerHTML=`<p class="s" style="margin:12px 0">${a.length}件</p>`+a.map(({d,o})=>`<div class="h row"><div class="sp"><b>${esc(o.t)}</b><br><span class="s">${dj(d)}の勤務　${esc(o.k)}${o.w?'　'+esc(o.w):''}　登録 ${stamp(o.at)}</span></div><button class="mini d" data-a="delout" data-i="${esc(o.id)}" ${locked(d)?'disabled':''}>取り消す</button></div>`).join('')}
+  $('ol').innerHTML=`<p class="s" style="margin:12px 0">${a.length}件</p>`+a.map(({d,o})=>`<div class="h row"><div class="sp"><b>${esc(o.t)}</b><br><span class="s">${dj(d)}の勤務　${esc(o.k)}${o.w?'　'+esc(o.w):''}　登録 ${stamp(o.firstAt||o.at)}${o.firstAt?'・日付変更 '+stamp(o.at):''}</span></div><button class="mini d" data-a="delout" data-i="${esc(o.id)}" ${locked(d)?'disabled':''}>取り消す</button></div>`).join('')}
 function vAdmin(){const r=calc(st.m),L=db.lock[st.m];
-  return`<section class="card"><h2>修正の申請</h2>${db.req.map(q=>`<div class="h"><b>${dj(q.date)}</b><br>今の記録：${esc(txt(db.days[q.date]))}<br>申請内容：${esc(txt(q.v))}<br>理由：${esc(q.why)}　<span class="s">${stamp(q.at)}</span><div class="row" style="margin-top:8px"><button class="p" data-a="ok" data-i="${esc(q.id)}" ${locked(q.date)?'disabled':''}>承認する</button><button data-a="ng" data-i="${esc(q.id)}">却下する</button>${locked(q.date)?'<span class="s">先に月の確定を解除してください</span>':''}</div></div>`).join('')||'<p class="s">申請はありません。</p>'}</section>
+  return`<section class="card"><h2>修正の申請</h2>${db.req.map(q=>`<div class="h"><b>${dj(q.date)}</b>${q.from?'　（'+dj(q.from)+'からの日付変更）':''}<br>今の記録：${esc(txt(db.days[q.from||q.date]))}<br>申請内容：${esc(txt(q.v))}<br>理由：${esc(q.why)}　<span class="s">${stamp(q.at)}</span><div class="row" style="margin-top:8px"><button class="p" data-a="ok" data-i="${esc(q.id)}" ${locked(q.date)||q.from&&locked(q.from)?'disabled':''}>承認する</button><button data-a="ng" data-i="${esc(q.id)}">却下する</button>${locked(q.date)?'<span class="s">先に月の確定を解除してください</span>':''}</div></div>`).join('')||'<p class="s">申請はありません。</p>'}</section>
   <section class="card">${mbar()}<p style="margin-top:12px">${L?`${L} に確定しました。修正するには理由を書いて解除します。`:'内容を確かめて確定すると、この月は修正できなくなります。'}</p>
   ${L?'<label class="f">解除の理由<input id="ulwhy"></label>':''}<div class="row" style="margin-top:12px"><button class="${L?'':'p'}" data-a="${L?'unlock':'lock'}">${L?'確定を解除':'この月を確定'}</button></div></section>
   <section class="card"><h2>勤務の設定</h2><div class="g2"><label class="f">フレックスの適用開始月（規定がなければ空欄）<input type="month" id="sflex" value="${esc(db.set.flex)}"></label><label class="f">タイムカードの運用開始日<input type="date" id="sstart" value="${esc(db.set.start)}"></label>
@@ -117,7 +117,7 @@ const tick=()=>{const c=$('clock');if(c)c.textContent=new Date(Date.now()+J).toI
 const dlg=h=>{$('dlg').innerHTML=h;$('dlg').showModal()};
 function edit(d){const A=isAdmin();if(d&&locked(d))return toast('確定済みの月です。'+(A?'確認・設定の画面で解除してください':'管理者に連絡してください'));
   const has=d&&db.days[d],y=has||{type:'n',s:null,e:null,b:[]};
-  dlg(`<h2 id="dt">${A?'打刻を修正・追加':'打刻の修正を申請'}</h2><div class="g2"><label class="f">日付<input type="date" id="ed" value="${d}" max="${today()}" ${has?'disabled':''}></label><label class="f">区分<select id="et">${Object.keys(TYPE).map(k=>`<option value="${k}" ${y.type===k?'selected':''}>${TYPE[k]}</option>`).join('')}</select></label>
+  dlg(`<h2 id="dt">${A?'打刻を修正・追加':'打刻の修正を申請'}</h2><div class="g2"><label class="f">日付${has&&!has.void?'（変えると記録ごと移ります）':''}<input type="date" id="ed" value="${d}" max="${today()}" ${has&&has.void?'disabled':''}></label><label class="f">区分<select id="et">${Object.keys(TYPE).map(k=>`<option value="${k}" ${y.type===k?'selected':''}>${TYPE[k]}</option>`).join('')}</select></label>
   <label class="f" id="emw">1日あたりの扱い時間<input type="number" id="em" min="0.5" max="24" step="0.25" value="${(y.m||db.set.std)/60}"></label>${has?'':`<label class="f" id="elw">最終日（続けて入れる場合）<input type="date" id="el" max="${today()}"></label>`}</div>
   <div id="etm"><div class="g2"><label class="f">開始<input type="time" id="es" value="${tv(y.s)}"></label><label class="f">終了（開始より前の時刻は翌日扱い）<input type="time" id="ee" value="${tv(y.e)}"></label></div>
   <p style="margin-top:12px;font-size:14px">中抜け・休憩</p>${Array.from({length:Math.max(4,y.b.length+1)},(_,i)=>y.b[i]||{}).map((b,i)=>`<div class="row br" style="flex-wrap:nowrap;margin-top:6px"><input type="time" aria-label="休憩${i+1}の開始" value="${tv(b.s)}">〜<input type="time" aria-label="休憩${i+1}の終了" value="${tv(b.e)}"></div>`).join('')}
@@ -125,10 +125,10 @@ function edit(d){const A=isAdmin();if(d&&locked(d))return toast('確定済みの
   <label class="f">理由と根拠（必須）<textarea id="ew" rows="2" placeholder="例：終了の押し忘れ。20:45の送信メールで確認"></textarea></label><p class="err" id="er" role="alert"></p>
   <div class="row"><button class="p" data-a="saveedit" data-d="${has?d:''}">${A?'修正を保存':'申請する'}</button><button data-a="close">やめる</button><span class="sp"></span>${A&&has&&!has.void?`<button class="d" data-a="void" data-d="${d}">この日を取り消す</button>`:''}</div>`);etype()}
 function etype(){const t=$('et').value;$('etm').hidden=noTime({type:t});$('emw').hidden=$('etn').hidden=t!=='t';if($('elw'))$('elw').hidden=t!=='t'}
-async function saveEdit(orig){const E=t=>{$('er').textContent=t},A=isAdmin(),d=orig||$('ed').value,why=$('ew').value.trim(),T=v=>v?+v.slice(0,2)*60+ +v.slice(3):null;
+async function saveEdit(orig){const E=t=>{$('er').textContent=t},A=isAdmin(),d=$('ed').value,mv=orig&&d!==orig,why=$('ew').value.trim(),T=v=>v?+v.slice(0,2)*60+ +v.slice(3):null;
   if(!d)return E('日付を入れてください。');if(d>today())return E('未来の日は記録できません。');if(locked(d))return E('この月は確定済みです。先に解除が必要です。');
-  if(!orig&&d<from)return E('先に勤務表でその月を開いてから入力してください。');
-  if(!orig&&db.days[d]&&!db.days[d].void)return E('この日はすでに記録があります。勤務表から修正してください。');if(!why)return E('理由と根拠を書いてください。');
+  if((!orig||mv)&&d<from)return E('先に勤務表でその月を開いてから入力してください。');
+  if((!orig||mv)&&db.days[d]&&!db.days[d].void)return E(dj(d)+'にはすでに記録があります。'+(mv?'先にその日の記録を取り消すか、別の日を選んでください。':'勤務表から修正してください。'));if(!why)return E('理由と根拠を書いてください。');
   const v={type:$('et').value,m:0,s:null,e:null,b:[],void:false},ds=[d];
   if(v.type==='t'){v.m=Math.round(+$('em').value*60);if(!(v.m>0&&v.m<=1440))return E('1日あたりの扱い時間を入れてください。');
     const l=!orig&&$('el').value;if(l){if(l<d)return E('最終日が最初の日より前になっています。');if(l>today())return E('未来の日は記録できません。');for(let x=add(d,1);x<=l;x=add(x,1))ds.push(x);if(ds.length>31)return E('一度に入れられるのは31日分までです。');
@@ -137,8 +137,11 @@ async function saveEdit(orig){const E=t=>{$('er').textContent=t},A=isAdmin(),d=o
     if(v.e>nowMin(d))return E('終了がまだ来ていない時刻です。');
     for(const r of document.querySelectorAll('#dlg .br')){let[a,b]=[...r.querySelectorAll('input')].map(i=>T(i.value));if(a==null&&b==null)continue;if(a==null||b==null)return E('休憩は開始と終了の両方を入れてください。');if(a<v.s)a+=1440;while(b<a)b+=1440;if(b>v.e)return E('休憩が勤務時間の外に出ています。');v.b.push({s:a,e:b})}
     v.b.sort((a,b)=>a.s-b.s);if(v.b.some((x,i)=>i&&x.s<v.b[i-1].e))return E('休憩の時間が重なっています。')}
+  if(mv){if(await run(()=>A?move(orig,d,v,why):S.request(st.emp,d,v,why,orig),A?dj(orig)+'から'+dj(d)+'へ移しました':'日付の変更を管理者に申請しました')){$('dlg').close();if(A)st.m=d.slice(0,7);reach(st.m)}return}
   if(await run(()=>A?S.fixDays(st.emp,ds,v,why):S.requestDays(st.emp,ds,v,why),A?(ds.length>1?ds.length+'日分を保存しました':'修正を保存しました'):'管理者に申請しました')){$('dlg').close();if(A)st.m=d.slice(0,7);reach(st.m)}}
 
+// 記録を別の日へ移す。元の日は取消として残し、業務メモと成果物も移す
+const move=(a,b,v,why,req)=>{const y=db.days[a];return S.move(st.emp,{from:a,to:b,v,old:{type:y.type,m:y.m||0,s:y.s,e:y.e,b:y.b,void:true},note:{cat:y.cat,memo:y.memo,trip:y.trip},outs:y.out,why,whyFrom:dj(b)+'へ日付を変更：'+why,whyTo:dj(a)+'から日付を変更：'+why,req})};
 const HEAD=['日付','区分','開始','終了','休憩','実働','深夜','業務','内容','成果物','備考'],live=()=>dates(st.m).filter(d=>db.days[d]&&!db.days[d].void);
 const row=d=>{const y=db.days[d],p=noTime(y);return[dj(d),TYPE[y.type],p?'':hm(y.s),p?'':hm(y.e),dur(brk(y)),dur(work(y)),dur(night(y)),y.cat.join('、'),[y.trip,y.memo].filter(Boolean).join('　'),y.out.map(o=>o.t).join('、'),flags(d,y).join('、')]};
 const act={
@@ -156,7 +159,7 @@ const act={
   async saveout(b){const o={t:$('on').value.trim(),k:$('ok').value,w:$('ow').value.trim()};if(!o.t){$('er').textContent='名前を入れてください。';return}if(await run(()=>S.addOut(st.emp,b.dataset.d,o),'成果物を追加しました'))$('dlg').close()},
   delout(b){run(()=>S.voidOut(st.emp,b.dataset.i),'取り消しました')},
   hist(b){const d=b.dataset.d;dlg(`<h2 id="dt">${dj(d)}の修正履歴</h2>${db.days[d].hist.map(h=>`<div class="h"><b>${stamp(h.at)}　${esc(h.by)}</b><br>修正前：${esc(txt(h.a))}<br>修正後：${esc(txt(h.b))}<br>理由：${esc(h.why)}</div>`).join('')}<button data-a="close">閉じる</button>`)},
-  ok(b){const q=db.req.find(x=>x.id===b.dataset.i);run(()=>S.fix(st.emp,q.date,q.v,q.why,q.id),'承認しました')},
+  ok(b){const q=db.req.find(x=>x.id===b.dataset.i);const o=q.from&&db.days[q.from],h=db.days[q.date];if(o&&!o.void&&h&&!h.void)return toast(dj(q.date)+'にはすでに記録があります');run(()=>o&&!o.void?move(q.from,q.date,q.v,q.why,q.id):S.fix(st.emp,q.date,q.v,q.why,q.id),'承認しました')},
   ng(b){run(()=>S.reject(st.emp,b.dataset.i),'却下しました')},
   lock(){if(st.m>=today().slice(0,7))return toast('月が終わってから確定できます');if(db.req.some(q=>q.date.startsWith(st.m)))return toast('この月の申請を先に処理してください');if(live().some(d=>!noTime(db.days[d])&&db.days[d].e==null))return toast('終了の打刻がない日があります');run(()=>S.setLock(st.emp,st.m,true,mj(st.m)+'を確定'),'確定しました')},
   unlock(){const w=$('ulwhy').value.trim();if(!w)return toast('解除の理由を書いてください');run(()=>S.setLock(st.emp,st.m,false,mj(st.m)+'の確定を解除：'+w),'解除しました')},
