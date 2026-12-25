@@ -78,6 +78,17 @@ export function fix(emp, date, v, why, reqId) {
   if (reqId) b.update(doc(sub(emp, 'reqs'), reqId), { status: 'ok', doneAt: serverTimestamp(), doneBy: by() });
   return b.commit();
 }
+// 複数日をまとめて記録する（全部成功するか、全部失敗するか）
+export function fixDays(emp, dates, v, why) {
+  const b = writeBatch(db);
+  dates.forEach(date => b.set(doc(sub(emp, 'fixes')), { date, v, why, req: '', ...sign() }));
+  return b.commit();
+}
+export function requestDays(emp, dates, v, why) {
+  const b = writeBatch(db);
+  dates.forEach(date => b.set(doc(sub(emp, 'reqs')), { date, v, why, status: 'pending', ...sign() }));
+  return b.commit();
+}
 export const reject = (emp, id) => updateDoc(doc(sub(emp, 'reqs'), id), { status: 'ng', doneAt: serverTimestamp(), doneBy: by() });
 export function setLock(emp, month, locked, text) {
   const b = writeBatch(db);

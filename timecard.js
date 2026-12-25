@@ -1,5 +1,5 @@
 // 在宅勤務タイムカード 画面（保存とログインは timecard_store.js）
-import * as S from './timecard_store.js';
+import * as S from './timecard_store.js?v=4';
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 日付と時刻はすべて日本時間で扱う
 const p2=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),D=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
@@ -9,21 +9,23 @@ const stamp=ms=>ms?new Date(ms+J).toISOString().slice(0,16).replace('T',' '):'';
 const hm=m=>m==null?'':(m>=1440?'翌':'')+p2(Math.floor(m%1440/60))+':'+p2(m%60),tv=m=>m==null?'':p2(Math.floor(m%1440/60))+':'+p2(m%60);
 const dur=m=>(m<0?'−':'')+Math.floor(Math.abs(m)/60)+':'+p2(Math.abs(m)%60),W='日月火水木金土',mon=(m,k)=>{const d=D(m+'-01');d.setMonth(d.getMonth()+k);return iso(d).slice(0,7)};
 const add=(s,k)=>{const d=D(s);d.setDate(d.getDate()+k);return iso(d)},mj=m=>+m.slice(0,4)+'年'+ +m.slice(5)+'月',dj=s=>+s.slice(5,7)+'/'+ +s.slice(8)+'（'+W[D(s).getDay()]+'）';
-const TRIP='視察・出張',CATS=['会計・試算表','按分是正','施設企画','商品・購買','打合せ',TRIP,'その他'],KIND=['文書','表計算','メール','発注・選定','打合せ記録','視察・出張の報告','写真・図面','その他'],TYPE={n:'通常勤務',p:'有給休暇',h:'法定休日労働'};
+const TRIP='視察・出張',CATS=['会計・試算表','按分是正','施設企画','商品・購買','打合せ',TRIP,'その他'],KIND=['文書','表計算','メール','発注・選定','打合せ記録','視察・出張の報告','写真・図面','その他'],TYPE={n:'通常勤務',p:'有給休暇',h:'法定休日労働',t:'出張（所定時間扱い）'};
 const dim=m=>new Date(+m.slice(0,4),+m.slice(5),0).getDate(),dates=m=>Array.from({length:dim(m)},(_,i)=>m+'-'+p2(i+1)),wdays=m=>dates(m).filter(d=>D(d).getDay()%6).length;
+// 有給休暇と所定時間扱いの出張は、開始・終了の時刻を持たない
+const noTime=y=>y.type==='p'||y.type==='t';
 let me=null,st={tab:'punch',m:today().slice(0,7),q:'',emp:''},db=null,staff=[],stop=null,from='',draft=null,busy=false,dirty=false;
-const txt=v=>!v?'記録なし':v.void?'取消':v.type==='p'?'有給休暇':(v.type==='h'?'法定休日 ':'')+hm(v.s)+'〜'+(hm(v.e)||'未終了')+' 休憩'+dur(brk(v));
-const brk=y=>(y.b||[]).reduce((a,x)=>a+((x.e??x.s)-x.s),0),work=y=>!y||y.void||y.type==='p'||y.e==null?0:y.e-y.s-brk(y);
+const txt=v=>!v?'記録なし':v.void?'取消':v.type==='p'?'有給休暇':v.type==='t'?'出張（所定時間扱い '+dur(v.m)+'）':(v.type==='h'?'法定休日 ':'')+hm(v.s)+'〜'+(hm(v.e)||'未終了')+' 休憩'+dur(brk(v));
+const brk=y=>(y.b||[]).reduce((a,x)=>a+((x.e??x.s)-x.s),0),work=y=>!y||y.void||y.type==='p'?0:y.type==='t'?y.m||0:y.e==null?0:y.e-y.s-brk(y);
 const ov=(a,b)=>[[0,300],[1320,1740],[2760,3180]].reduce((t,[x,z])=>t+Math.max(0,Math.min(b,z)-Math.max(a,x)),0);
 const night=y=>!work(y)?0:ov(y.s,y.e)-y.b.reduce((a,x)=>a+ov(x.s,x.e),0);
-const short=y=>{const w=work(y),b=brk(y);return w>480&&b<60||w>360&&b<45};
+const short=y=>{if(noTime(y))return false;const w=work(y),b=brk(y);return w>480&&b<60||w>360&&b<45};
 const isFlex=m=>!!db.set.flex&&m>=db.set.flex;
 function calc(m){
   const r={t:0,h:0,n:0,pd:0,days:0,over:0,flex:isFlex(m)},ds=dates(m),wd=db.set.wd[m]??wdays(m);
   for(const d of ds){const y=db.days[d];if(!y||y.void)continue;if(y.type==='p'){r.pd++;continue}const w=work(y);if(!w)continue;r.days++;r.n+=night(y);y.type==='h'?r.h+=w:r.t+=w}
   r.wd=wd;r.frame=db.set.sp?wd*480:Math.floor(2400*dim(m)/7);r.need=Math.min(wd*db.set.std,r.frame);r.diff=r.t+r.pd*db.set.std-r.need;
   if(r.flex)r.over=Math.max(0,r.t-r.frame);
-  else{let d=add(ds[0],-D(ds[0]).getDay()),c=0;for(;d<=ds[ds.length-1];d=add(d,1)){if(!D(d).getDay())c=0;const y=db.days[d],w=y&&y.type==='n'?work(y):0,o=Math.max(0,w-480),a=w-o,x=Math.max(0,c+a-2400);c+=a-x;if(d>=ds[0])r.over+=o+x}}
+  else{let d=add(ds[0],-D(ds[0]).getDay()),c=0;for(;d<=ds[ds.length-1];d=add(d,1)){if(!D(d).getDay())c=0;const y=db.days[d],w=y&&(y.type==='n'||y.type==='t')?work(y):0,o=Math.max(0,w-480),a=w-o,x=Math.max(0,c+a-2400);c+=a-x;if(d>=ds[0])r.over+=o+x}}
   return r}
 const bar=y=>{if(!y||y.s==null)return'';const A=360,Z=1740,q=x=>Math.max(0,Math.min(100,(x-A)/(Z-A)*100)),e=y.e??Math.max(y.s,openEnd(y)),i=(a,b,c)=>`<i class="${c}" style="left:${q(a)}%;width:${q(b)-q(a)}%"></i>`;return`<div class="bar" aria-hidden="true">${i(y.s,e,'')}${y.b.map(x=>i(x.s,x.e??e,'b')).join('')}</div>`};
 let cur=null;const openEnd=()=>cur?nowMin(cur):0;
@@ -36,13 +38,13 @@ const outs=y=>y?.out?.length?`<ul class="o">${y.out.map(o=>`<li>${esc(o.t)}<span
 function build(raw){
   const c=raw.cfg,o={set:{name:c.name||'',std:c.std||480,flex:c.flex||'',sp:!!c.sp,start:c.start||'',wd:c.wd||{}},days:{},lock:{},req:raw.reqs.filter(r=>r.status==='pending').sort((a,b)=>a.at-b.at),reqAll:raw.reqs,log:(raw.log||[]).sort((a,b)=>b.at-a.at)};
   raw.locks.forEach(l=>{if(l.locked)o.lock[l.id]=stamp(l.at)});
-  const pick=y=>({type:y.type,s:y.s,e:y.e,b:y.b.map(x=>({...x})),void:!!y.void});
+  const pick=y=>({type:y.type,m:y.m||0,s:y.s,e:y.e,b:y.b.map(x=>({...x})),void:!!y.void});
   for(const x of [...raw.events.map(x=>({...x,E:1})),...raw.fixes].sort((a,b)=>a.at-b.at)){
     let y=o.days[x.date];
     if(!x.E){const old=y?pick(y):null;y=y||(o.days[x.date]={hist:[],late:true});Object.assign(y,pick(x.v));y.hist.push({at:x.at,why:x.why,by:x.req?'本人の申請を管理者が承認':'管理者',a:old,b:pick(x.v)});continue}
     const n=minOf(x.at,x.date);
-    if(x.kind==='start'){if(!y||y.void)o.days[x.date]={type:'n',s:n,e:null,b:[],hist:y?.hist||[],late:false};else if(y.e!=null&&y.type!=='p'){if(n>y.e)y.b.push({s:y.e,e:n});y.e=null}continue}
-    if(!y||y.void||y.e!=null||y.type==='p')continue;
+    if(x.kind==='start'){if(!y||y.void)o.days[x.date]={type:'n',s:n,e:null,b:[],hist:y?.hist||[],late:false};else if(y.e!=null&&!noTime(y)){if(n>y.e)y.b.push({s:y.e,e:n});y.e=null}continue}
+    if(!y||y.void||y.e!=null||noTime(y))continue;
     const l=y.b[y.b.length-1],on=l&&l.e==null;
     if(x.kind==='out'&&!on)y.b.push({s:n,e:null});
     if(x.kind==='back'&&on)l.e=n;
@@ -69,23 +71,23 @@ const noteForm=(n,p,dis)=>`<div class="row" style="margin-top:10px">${CATS.map((
 const isTrip=p=>$(p+'c'+CATS.indexOf(TRIP)).checked,readNote=p=>({cat:CATS.filter((c,i)=>$(p+'c'+i).checked),memo:$(p+'memo').value.trim(),trip:isTrip(p)?$(p+'trip').value.trim():''});
 
 function vPunch(){
-  cur=active();const y=db.days[cur],live=y&&!y.void,b=live&&y.b[y.b.length-1],onB=b&&b.e==null,s=!live||y.type==='p'?0:y.e!=null?3:onB?2:1,L=locked(cur),dis=L?'disabled':'';
+  cur=active();const y=db.days[cur],live=y&&!y.void,b=live&&y.b[y.b.length-1],onB=b&&b.e==null,s=!live||noTime(y)?0:y.e!=null?3:onB?2:1,L=locked(cur),dis=L?'disabled':'';
   const B=(a,t,on,p)=>`<button data-a="punch" data-k="${a}" class="${p&&on?'p':''}" ${on&&!L?'':'disabled'}>${t}</button>`;
-  return`<section class="card"><p class="s">${esc(me.name)}さん　${dj(cur)}　${['勤務前','勤務中','中抜け中','終了済み'][s]}</p><div class="clock n" id="clock"></div>
+  return`<section class="card"><p class="s">${esc(me.name)}さん　${dj(cur)}　${live&&noTime(y)?TYPE[y.type]:['勤務前','勤務中','中抜け中','終了済み'][s]}</p><div class="clock n" id="clock"></div>
   <div class="punch">${B('start',s===3?'勤務を再開':'開始',(s===0&&!live)||s===3,1)}${B('out','中抜け',s===1)}${B('back','戻り',s===2,1)}${B('end','終了',s===1||s===2,s===1)}</div>${L?'<p class="warn">この月は確定済みです。</p>':''}
   ${live&&y.s!=null?`<div style="margin-top:18px">${bar(y)}<p class="n" style="margin-top:8px">開始 ${hm(y.s)}${y.b.map(x=>`　中抜け ${hm(x.s)}〜${hm(x.e)}`).join('')}${y.e!=null?`　終了 ${hm(y.e)}　<b>実働 ${dur(work(y))}</b>`:''}</p></div>`:''}</section>
   <section class="card"><h2>今日の業務</h2>${live?noteForm(note(cur),'n',dis)+`<div class="row" style="margin-top:12px"><button class="p" data-a="savenote" ${dis}>業務を保存</button><span class="s" id="nst">${draft?.d===cur?'未保存の内容があります':y.noteAt?'保存 '+stamp(y.noteAt):''}</span></div>`:'<p class="s" style="margin-top:6px">開始を押すと入力できます。</p>'}</section>
   <section class="card"><div class="row"><h2 class="sp">今日の成果物</h2><button data-a="addout" data-d="${cur}" ${live&&!L?'':'disabled'}>成果物を追加</button></div>${outs(live?y:null)||'<p class="s">作成した資料、送ったメール、選んだ品、出張の報告などを残します。</p>'}</section>
   <section class="card"><div class="row"><div class="sp" style="flex-basis:200px"><h2>打刻を忘れたとき</h2><p class="s">時刻と理由を書いて管理者に申請します。</p></div><button data-a="edit" data-d="${live?cur:''}">打刻の修正を申請</button></div>${[...db.reqAll].sort((a,b)=>b.at-a.at).slice(0,3).map(q=>`<div class="h">${dj(q.date)}　${esc(txt(q.v))}　<span class="tag">${{pending:'確認待ち',ok:'承認',ng:'却下'}[q.status]}</span></div>`).join('')}</section>`}
 const mbar=()=>`<div class="row"><button data-a="m" data-k="-1" aria-label="前の月">←</button><h2>${mj(st.m)}</h2><button data-a="m" data-k="1" aria-label="次の月">→</button><span class="sp"></span>${db.lock[st.m]?'<span class="tag">確定済み</span>':''}</div>`;
-const flags=(d,y)=>[y.type==='h'&&'法定休日',y.late&&'後日記録',db.set.start&&d<db.set.start&&'運用開始前',y.hist.length&&'修正'+y.hist.length+'回'].filter(Boolean);
+const flags=(d,y)=>[y.type==='t'&&'時刻の記録なし',y.type==='h'&&'法定休日',y.late&&'後日記録',db.set.start&&d<db.set.start&&'運用開始前',y.hist.length&&'修正'+y.hist.length+'回'].filter(Boolean);
 function vMonth(){
   const r=calc(st.m),K=(t,v,h)=>`<div class="${h?'hot':''}"><span class="s">${t}</span><b class="n">${v}</b></div>`,A=isAdmin();cur=active();
   return`<section class="card">${mbar()}<div class="kpi">${K('実働',dur(r.t))}${K('所定',dur(r.need))}${r.flex?K('過不足',dur(r.diff),r.diff<0):''}${K('法定時間外',dur(r.over),r.over>0)}${K('深夜',dur(r.n),r.n>0)}${r.h?K('法定休日',dur(r.h),1):''}${K('勤務日数',r.days+'日'+(r.pd?'＋有休'+r.pd:''))}</div>
   <p class="s" style="margin-top:12px">${r.flex?`フレックス計算（1か月単位）。法定の総枠は${dur(r.frame)}で、これを超えた分が時間外です。`:'通常計算。1日8時間・週40時間を超えた分が時間外です。'}</p></section>
   <section class="card"><div class="row"><h2 class="sp">日ごとの記録</h2><button data-a="print">印刷・PDF</button><button data-a="copy">表をコピー</button><button data-a="edit" data-d="">${A?'過去の日を追加':'抜けた日を申請'}</button></div>
   <p class="s" style="margin:4px 0 10px">帯は6時から翌5時。青が勤務、黄が中抜けです。</p>
-  ${dates(st.m).filter(d=>db.days[d]).reverse().map(d=>{const y=db.days[d],off=y.void||y.type==='p',x=locked(d)||y.void?'disabled':'';return`<div class="day"><b>${dj(d)}</b><div>${off?`<span class="tag">${y.void?'取消':'有給休暇'}</span>`:bar(y)}</div><b class="n">${off?'':y.e==null?'終了なし':dur(work(y))}</b>
+  ${dates(st.m).filter(d=>db.days[d]).reverse().map(d=>{const y=db.days[d],off=y.void||noTime(y),x=locked(d)||y.void?'disabled':'';return`<div class="day"><b>${dj(d)}</b><div>${off?`<span class="tag">${y.void?'取消':TYPE[y.type]}</span>`:bar(y)}</div><b class="n">${y.void||y.type==='p'?'':!off&&y.e==null?'終了なし':dur(work(y))}</b>
   <div class="m"><div class="row n">${off?'':`${hm(y.s)}〜${hm(y.e)}　休憩${dur(brk(y))}`}${!y.void&&short(y)?'<span class="tag r">休憩不足</span>':''}${flags(d,y).map(f=>`<span class="tag">${f}</span>`).join('')}</div>${[y.cat.join('、'),y.trip,y.memo].filter(Boolean).map(esc).join('　')}${outs(y)}
   <div class="row" style="margin-top:6px"><button class="mini" data-a="edit" data-d="${d}">${A?'打刻を修正':'修正を申請'}</button><button class="mini" data-a="note" data-d="${d}" ${x}>業務を書く</button><button class="mini" data-a="addout" data-d="${d}" ${x}>成果物を追加</button>${y.hist.length?`<button class="mini" data-a="hist" data-d="${d}">履歴を見る</button>`:''}</div></div></div>`}).join('')||'<p>この月の記録はありません。</p>'}</section>`}
 const vOut=()=>`<section class="card">${mbar()}<label class="f">成果物を探す（全期間）<input id="q" type="search" value="${esc(st.q)}" placeholder="資料名、種類、保管場所"></label><div id="ol"></div></section>`;
@@ -116,23 +118,29 @@ const dlg=h=>{$('dlg').innerHTML=h;$('dlg').showModal()};
 function edit(d){const A=isAdmin();if(d&&locked(d))return toast('確定済みの月です。'+(A?'確認・設定の画面で解除してください':'管理者に連絡してください'));
   const has=d&&db.days[d],y=has||{type:'n',s:null,e:null,b:[]};
   dlg(`<h2 id="dt">${A?'打刻を修正・追加':'打刻の修正を申請'}</h2><div class="g2"><label class="f">日付<input type="date" id="ed" value="${d}" max="${today()}" ${has?'disabled':''}></label><label class="f">区分<select id="et">${Object.keys(TYPE).map(k=>`<option value="${k}" ${y.type===k?'selected':''}>${TYPE[k]}</option>`).join('')}</select></label>
-  <label class="f">開始<input type="time" id="es" value="${tv(y.s)}"></label><label class="f">終了（開始より前の時刻は翌日扱い）<input type="time" id="ee" value="${tv(y.e)}"></label></div>
+  <label class="f" id="emw">1日あたりの扱い時間<input type="number" id="em" min="0.5" max="24" step="0.25" value="${(y.m||db.set.std)/60}"></label>${has?'':`<label class="f" id="elw">最終日（続けて入れる場合）<input type="date" id="el" max="${today()}"></label>`}</div>
+  <div id="etm"><div class="g2"><label class="f">開始<input type="time" id="es" value="${tv(y.s)}"></label><label class="f">終了（開始より前の時刻は翌日扱い）<input type="time" id="ee" value="${tv(y.e)}"></label></div>
   <p style="margin-top:12px;font-size:14px">中抜け・休憩</p>${Array.from({length:Math.max(4,y.b.length+1)},(_,i)=>y.b[i]||{}).map((b,i)=>`<div class="row br" style="flex-wrap:nowrap;margin-top:6px"><input type="time" aria-label="休憩${i+1}の開始" value="${tv(b.s)}">〜<input type="time" aria-label="休憩${i+1}の終了" value="${tv(b.e)}"></div>`).join('')}
+</div><p class="s" id="etn" style="margin-top:10px">時刻を記録せず、1日ごとに上の時間を働いたものとして数えます。実際の時刻が分かる日は「通常勤務」で時刻を入れてください。管理者が同行した出張や、随時指示を受けていた出張では使えない場合があります。仕事をしなかった日は含めないでください。</p>
   <label class="f">理由と根拠（必須）<textarea id="ew" rows="2" placeholder="例：終了の押し忘れ。20:45の送信メールで確認"></textarea></label><p class="err" id="er" role="alert"></p>
-  <div class="row"><button class="p" data-a="saveedit" data-d="${has?d:''}">${A?'修正を保存':'申請する'}</button><button data-a="close">やめる</button><span class="sp"></span>${A&&has&&!has.void?`<button class="d" data-a="void" data-d="${d}">この日を取り消す</button>`:''}</div>`)}
+  <div class="row"><button class="p" data-a="saveedit" data-d="${has?d:''}">${A?'修正を保存':'申請する'}</button><button data-a="close">やめる</button><span class="sp"></span>${A&&has&&!has.void?`<button class="d" data-a="void" data-d="${d}">この日を取り消す</button>`:''}</div>`);etype()}
+function etype(){const t=$('et').value;$('etm').hidden=noTime({type:t});$('emw').hidden=$('etn').hidden=t!=='t';if($('elw'))$('elw').hidden=t!=='t'}
 async function saveEdit(orig){const E=t=>{$('er').textContent=t},A=isAdmin(),d=orig||$('ed').value,why=$('ew').value.trim(),T=v=>v?+v.slice(0,2)*60+ +v.slice(3):null;
   if(!d)return E('日付を入れてください。');if(d>today())return E('未来の日は記録できません。');if(locked(d))return E('この月は確定済みです。先に解除が必要です。');
   if(!orig&&d<from)return E('先に勤務表でその月を開いてから入力してください。');
   if(!orig&&db.days[d]&&!db.days[d].void)return E('この日はすでに記録があります。勤務表から修正してください。');if(!why)return E('理由と根拠を書いてください。');
-  const v={type:$('et').value,s:null,e:null,b:[],void:false};
-  if(v.type!=='p'){v.s=T($('es').value);v.e=T($('ee').value);if(v.s==null||v.e==null)return E('開始と終了を入れてください。');if(v.e===v.s)return E('開始と終了が同じ時刻です。');if(v.e<v.s)v.e+=1440;
+  const v={type:$('et').value,m:0,s:null,e:null,b:[],void:false},ds=[d];
+  if(v.type==='t'){v.m=Math.round(+$('em').value*60);if(!(v.m>0&&v.m<=1440))return E('1日あたりの扱い時間を入れてください。');
+    const l=!orig&&$('el').value;if(l){if(l<d)return E('最終日が最初の日より前になっています。');if(l>today())return E('未来の日は記録できません。');for(let x=add(d,1);x<=l;x=add(x,1))ds.push(x);if(ds.length>31)return E('一度に入れられるのは31日分までです。');
+      const h=ds.find(x=>db.days[x]&&!db.days[x].void);if(h)return E(dj(h)+'にはすでに記録があります。その日を除いて入れてください。');const k=ds.find(locked);if(k)return E(mj(k.slice(0,7))+'は確定済みです。')}}
+  if(!noTime(v)){v.s=T($('es').value);v.e=T($('ee').value);if(v.s==null||v.e==null)return E('開始と終了を入れてください。');if(v.e===v.s)return E('開始と終了が同じ時刻です。');if(v.e<v.s)v.e+=1440;
     if(v.e>nowMin(d))return E('終了がまだ来ていない時刻です。');
     for(const r of document.querySelectorAll('#dlg .br')){let[a,b]=[...r.querySelectorAll('input')].map(i=>T(i.value));if(a==null&&b==null)continue;if(a==null||b==null)return E('休憩は開始と終了の両方を入れてください。');if(a<v.s)a+=1440;while(b<a)b+=1440;if(b>v.e)return E('休憩が勤務時間の外に出ています。');v.b.push({s:a,e:b})}
     v.b.sort((a,b)=>a.s-b.s);if(v.b.some((x,i)=>i&&x.s<v.b[i-1].e))return E('休憩の時間が重なっています。')}
-  if(await run(()=>A?S.fix(st.emp,d,v,why):S.request(st.emp,d,v,why),A?'修正を保存しました':'管理者に申請しました')){$('dlg').close();if(A)st.m=d.slice(0,7);reach(st.m)}}
+  if(await run(()=>A?S.fixDays(st.emp,ds,v,why):S.requestDays(st.emp,ds,v,why),A?(ds.length>1?ds.length+'日分を保存しました':'修正を保存しました'):'管理者に申請しました')){$('dlg').close();if(A)st.m=d.slice(0,7);reach(st.m)}}
 
 const HEAD=['日付','区分','開始','終了','休憩','実働','深夜','業務','内容','成果物','備考'],live=()=>dates(st.m).filter(d=>db.days[d]&&!db.days[d].void);
-const row=d=>{const y=db.days[d],p=y.type==='p';return[dj(d),TYPE[y.type],p?'':hm(y.s),p?'':hm(y.e),dur(brk(y)),dur(work(y)),dur(night(y)),y.cat.join('、'),[y.trip,y.memo].filter(Boolean).join('　'),y.out.map(o=>o.t).join('、'),flags(d,y).join('、')]};
+const row=d=>{const y=db.days[d],p=noTime(y);return[dj(d),TYPE[y.type],p?'':hm(y.s),p?'':hm(y.e),dur(brk(y)),dur(work(y)),dur(night(y)),y.cat.join('、'),[y.trip,y.memo].filter(Boolean).join('　'),y.out.map(o=>o.t).join('、'),flags(d,y).join('、')]};
 const act={
   async tab(b){st.tab=b.dataset.k;if(st.tab==='staff')staff=await S.staffList().catch(()=>staff);draw();scrollTo(0,0)},
   m(b){st.m=mon(st.m,+b.dataset.k);reach(st.m)},close(){$('dlg').close()},
@@ -143,14 +151,14 @@ const act={
   note(b){const d=b.dataset.d;dlg(`<h2 id="dt">${dj(d)}の業務</h2>${noteForm(note(d),'x','')}<p class="err" id="er" role="alert"></p><div class="row"><button class="p" data-a="savenote2" data-d="${d}">保存する</button><button data-a="close">やめる</button></div>`)},
   async savenote2(b){const n=readNote('x'),d=b.dataset.d;if(await run(()=>S.saveNote(st.emp,d,n),'業務を保存しました')){if(draft?.d===d)draft=null;$('dlg').close()}},
   edit(b){edit(b.dataset.d)},saveedit(b){saveEdit(b.dataset.d)},
-  async void(b){const w=$('ew').value.trim(),y=db.days[b.dataset.d];if(!w){$('er').textContent='取り消す理由を書いてください。';return}if(await run(()=>S.fix(st.emp,b.dataset.d,{type:y.type,s:y.s,e:y.e,b:y.b,void:true},w),'取り消しました。履歴は残っています'))$('dlg').close()},
+  async void(b){const w=$('ew').value.trim(),y=db.days[b.dataset.d];if(!w){$('er').textContent='取り消す理由を書いてください。';return}if(await run(()=>S.fix(st.emp,b.dataset.d,{type:y.type,m:y.m||0,s:y.s,e:y.e,b:y.b,void:true},w),'取り消しました。履歴は残っています'))$('dlg').close()},
   addout(b){const d=b.dataset.d;dlg(`<h2 id="dt">${dj(d)}の成果物</h2><label class="f">名前<input id="on" placeholder="例：11月試算表 解説資料"></label><label class="f">種類<select id="ok">${KIND.map(k=>`<option>${k}</option>`).join('')}</select></label><label class="f">保管場所またはリンク<input id="ow" placeholder="例：共有フォルダ／会計、メールの件名"></label><p class="err" id="er" role="alert"></p><div class="row"><button class="p" data-a="saveout" data-d="${d}">追加する</button><button data-a="close">やめる</button></div>`)},
   async saveout(b){const o={t:$('on').value.trim(),k:$('ok').value,w:$('ow').value.trim()};if(!o.t){$('er').textContent='名前を入れてください。';return}if(await run(()=>S.addOut(st.emp,b.dataset.d,o),'成果物を追加しました'))$('dlg').close()},
   delout(b){run(()=>S.voidOut(st.emp,b.dataset.i),'取り消しました')},
   hist(b){const d=b.dataset.d;dlg(`<h2 id="dt">${dj(d)}の修正履歴</h2>${db.days[d].hist.map(h=>`<div class="h"><b>${stamp(h.at)}　${esc(h.by)}</b><br>修正前：${esc(txt(h.a))}<br>修正後：${esc(txt(h.b))}<br>理由：${esc(h.why)}</div>`).join('')}<button data-a="close">閉じる</button>`)},
   ok(b){const q=db.req.find(x=>x.id===b.dataset.i);run(()=>S.fix(st.emp,q.date,q.v,q.why,q.id),'承認しました')},
   ng(b){run(()=>S.reject(st.emp,b.dataset.i),'却下しました')},
-  lock(){if(st.m>=today().slice(0,7))return toast('月が終わってから確定できます');if(db.req.some(q=>q.date.startsWith(st.m)))return toast('この月の申請を先に処理してください');if(live().some(d=>db.days[d].type!=='p'&&db.days[d].e==null))return toast('終了の打刻がない日があります');run(()=>S.setLock(st.emp,st.m,true,mj(st.m)+'を確定'),'確定しました')},
+  lock(){if(st.m>=today().slice(0,7))return toast('月が終わってから確定できます');if(db.req.some(q=>q.date.startsWith(st.m)))return toast('この月の申請を先に処理してください');if(live().some(d=>!noTime(db.days[d])&&db.days[d].e==null))return toast('終了の打刻がない日があります');run(()=>S.setLock(st.emp,st.m,true,mj(st.m)+'を確定'),'確定しました')},
   unlock(){const w=$('ulwhy').value.trim();if(!w)return toast('解除の理由を書いてください');run(()=>S.setLock(st.emp,st.m,false,mj(st.m)+'の確定を解除：'+w),'解除しました')},
   copy(){const r=calc(st.m),t=[HEAD,...live().map(row),['合計','','','','',dur(r.t),dur(r.n),'法定時間外 '+dur(r.over)]].map(x=>x.map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')).join('\n');navigator.clipboard.writeText(t).then(()=>toast('コピーしました。Excelに貼り付けられます'),()=>toast('コピーできませんでした'))},
   print(){const r=calc(st.m);$('ps').innerHTML=`<h1>勤務表　${mj(st.m)}</h1><p>株式会社下呂観光ホテル　社員番号 ${esc(st.emp)}　${esc(db.set.name)}　${db.lock[st.m]?'確定 '+db.lock[st.m]:'未確定'}</p><table><tr>${HEAD.map(h=>`<th>${h}</th>`).join('')}</tr>${live().map(d=>`<tr>${row(d).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table><p>実働 ${dur(r.t)}　所定 ${dur(r.need)}　${r.flex?'過不足 '+dur(r.diff)+'　':''}法定時間外 ${dur(r.over)}　深夜 ${dur(r.n)}　法定休日 ${dur(r.h)}　勤務 ${r.days}日　有給休暇 ${r.pd}日（${r.flex?'フレックス計算':'通常計算'}）</p><table class="sig"><tr><td>本人</td><td>確認者</td><td>備考</td></tr></table>`;window.print()},
@@ -170,7 +178,7 @@ document.addEventListener('focusin',e=>{if(e.target.id==='q'&&from>'2000-01-01')
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!typing()&&db)draw()},200));
 document.addEventListener('input',e=>{const t=e.target,p=t.dataset.n;if(t.id==='q'){st.q=t.value;olist()}
   if(p){$(p+'tl').hidden=!isTrip(p);if(p==='n'){draft={d:cur,...readNote('n')};$('nst').textContent='未保存の内容があります'}}});
-document.addEventListener('change',e=>{const t=e.target,C={sflex:()=>[{flex:t.value},'フレックス適用開始月'],sstart:()=>[{start:t.value},'運用開始日'],sstd:()=>[{std:Math.min(8,Math.max(1,+t.value||8))*60},'標準の1日'],swd:()=>[{wd:{[st.m]:Math.min(31,Math.max(0,+t.value||0))}},mj(st.m)+'の所定労働日数'],ssp:()=>[{sp:t.checked},'完全週休2日の特例']}[t.id];
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='et')etype();const C={sflex:()=>[{flex:t.value},'フレックス適用開始月'],sstart:()=>[{start:t.value},'運用開始日'],sstd:()=>[{std:Math.min(8,Math.max(1,+t.value||8))*60},'標準の1日'],swd:()=>[{wd:{[st.m]:Math.min(31,Math.max(0,+t.value||0))}},mj(st.m)+'の所定労働日数'],ssp:()=>[{sp:t.checked},'完全週休2日の特例']}[t.id];
   if(C){const[v,n]=C();run(()=>S.saveConfig(st.emp,v,`${n}を「${t.type==='checkbox'?(t.checked?'使う':'使わない'):t.value||'なし'}」に変更`),'設定を変更しました')}});
 addEventListener('beforeunload',e=>{if(draft)e.preventDefault()});
 S.onUser(async u=>{me=u;draft=null;db=null;if(stop)stop();stop=null;if($('dlg').open)$('dlg').close();
