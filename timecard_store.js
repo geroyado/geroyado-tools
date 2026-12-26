@@ -105,9 +105,10 @@ export function requestDays(emp, dates, v, why) {
   return b.commit();
 }
 export const reject = (emp, id) => updateDoc(doc(sub(emp, 'reqs'), id), { status: 'ng', doneAt: serverTimestamp(), doneBy: by() });
+// 確定は15日締めの月度ごと（文書名は k2027-01 の形）
 export function setLock(emp, month, locked, text) {
   const b = writeBatch(db);
-  b.set(doc(sub(emp, 'locks'), month), { locked, ...sign() }); logRow(b, emp, text);
+  b.set(doc(sub(emp, 'locks'), 'k' + month), { locked, ...sign() }); logRow(b, emp, text);
   return b.commit();
 }
 export function saveConfig(emp, patch, text) {

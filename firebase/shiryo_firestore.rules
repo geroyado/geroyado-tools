@@ -65,10 +65,19 @@ service cloud.firestore {
     function tcLock(emp, month) {
       return /databases/$(database)/documents/tc_staff/$(emp)/locks/$(month);
     }
-    // 確定済みの月ではないこと
+    // 日付が属する月度（16日始まり・15日締め）。12/16〜1/15 は k2027-01
+    function tcPeriod(date) {
+      let y = int(date[0:4]);
+      let m = int(date[5:7]);
+      return int(date[8:10]) <= 15 ? 'k' + date[0:7]
+           : m == 12 ? 'k' + string(y + 1) + '-01'
+           : m < 9 ? 'k' + date[0:4] + '-0' + string(m + 1)
+           : 'k' + date[0:4] + '-' + string(m + 1);
+    }
+    // 確定済みの月度ではないこと
     function tcOpen(emp, date) {
       return date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-             && (!exists(tcLock(emp, date[0:7])) || get(tcLock(emp, date[0:7])).data.locked == false);
+             && (!exists(tcLock(emp, tcPeriod(date))) || get(tcLock(emp, tcPeriod(date))).data.locked == false);
     }
     // 打刻できるのは日本時間の当日と、日付をまたいだ場合の前日だけ
     function tcToday(date) {
