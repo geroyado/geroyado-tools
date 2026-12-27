@@ -25,6 +25,13 @@
   .mini { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; border: 0.5px solid var(--border-med);
           background: var(--bg-card); color: var(--text-primary); cursor: pointer; }
   .mini.danger { color: var(--danger); }
+  .badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 1px 6px; border-radius: 9px; font-size: 11px;
+           background: var(--danger); color: #fff; }
+  .sec { font-size: 13px; font-weight: 500; margin: 22px 0 4px; }
+  .sec:first-child { margin-top: 0; }
+  .urow { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; }
+  .urow .who { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .urow select { width: auto; font-size: 12px; padding: 5px 8px; }
   .files-now { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -48,6 +55,7 @@
       <button data-tab="import" class="on">一括取り込み</button>
       <button data-tab="single">1件ずつ登録</button>
       <button data-tab="manage">登録済みの管理</button>
+      <button data-tab="users" id="users-tab" hidden>利用者<span id="users-badge" class="badge" hidden></span></button>
     </div>
 
     <!-- 一括取り込み -->
@@ -93,6 +101,12 @@
     <section id="tab-manage" class="pad" hidden>
       <input id="m-q" type="search" placeholder="絞り込み">
       <div id="m-list"></div>
+    </section>
+
+    <!-- 利用者（管理者のみ） -->
+    <section id="tab-users" class="pad" hidden>
+      <div id="u-list"></div>
+      <div class="progress" id="u-msg" role="status"></div>
     </section>
 
     <div class="pad muted" style="text-align:right;"><span data-user></span> でログイン中</div>
@@ -214,8 +228,9 @@ document.getElementById('seg').addEventListener('click', e => {
 });
 function showTab(t) {
   document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
-  for (const k of ['import', 'single', 'manage']) document.getElementById('tab-' + k).hidden = k !== t;
+  for (const k of ['import', 'single', 'manage', 'users']) document.getElementById('tab-' + k).hidden = k !== t;
   if (t === 'manage') renderManage();
+  if (t === 'users') { document.getElementById('u-msg').textContent = ''; loadUsers(); }
 }
 
 // ---------- 一括取り込み ----------
@@ -414,11 +429,68 @@ document.getElementById('m-list').addEventListener('click', async e => {
   } catch (err) { alert('削除できませんでした：' + (err.code || err.message)); }
 });
 
+// ---------- 利用者（管理者のみ） ----------
+const ROLES = { viewer: '閲覧のみ', editor: '登録・編集も可' };
+let users = [];
+async function loadUsers() {
+  const list = document.getElementById('u-list');
+  try {
+    const [rq, mb] = await Promise.all([getDocs(collection(db, 'shiryo_requests')), getDocs(collection(db, 'shiryo_members'))]);
+    const map = new Map();
+    rq.forEach(d => map.set(d.id, { uid: d.id, req: d.data() }));
+    mb.forEach(d => map.set(d.id, { ...(map.get(d.id) || { uid: d.id }), mem: d.data() }));
+    users = [...map.values()].map(u => ({ ...u, name: u.mem?.name || u.req?.name || '', email: u.req?.email || u.mem?.email || '' }));
+    renderUsers();
+  } catch (e) {
+    console.error(e);
+    list.innerHTML = `<p class="muted">利用者を読み込めませんでした（${esc(e.code || e.message)}）。Firestoreのルールが新しいものになっているか確かめてください。</p>`;
+  }
+}
+function renderUsers() {
+  const day = t => t?.toDate ? t.toDate().toLocaleDateString('ja-JP') : '';
+  const sel = (u, cur) => `<select data-role aria-label="${esc(u.name)}の権限">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+  const row = (u, right, note) => `<div class="urow" data-uid="${esc(u.uid)}"><div class="who">${esc(u.name)}<div class="muted">${esc(u.email)}${note ? `　${esc(note)}` : ''}</div></div>${right}</div>`;
+  const wait = users.filter(u => !u.mem && u.req?.status === 'pending');
+  const on = users.filter(u => u.mem);
+  const off = users.filter(u => !u.mem && u.req?.status !== 'pending');
+  const btn = (act, text, cls = '') => `<button class="mini ${cls}" data-act="${act}">${text}</button>`;
+  document.getElementById('u-list').innerHTML =
+    `<h2 class="sec">承認待ち</h2>` + (wait.length
+      ? `<p class="muted">氏名とメールアドレスに心当たりがある人だけを承認してください。</p>` + wait.map(u => row(u, sel(u, 'viewer') + btn('approve', '承認する') + btn('reject', '却下', 'danger'), `申請 ${day(u.req.at)}`)).join('')
+      : '<p class="muted">申請はありません。</p>')
+    + `<h2 class="sec">利用中</h2>` + on.map(u => row(u, u.mem.role === 'admin' ? '<span class="muted">管理者</span>' : sel(u, u.mem.role) + btn('role', '権限を変更') + btn('stop', '利用を停止', 'danger'), '')).join('')
+    + (off.length ? `<h2 class="sec">却下・停止</h2>` + off.map(u => row(u, sel(u, 'viewer') + btn('approve', u.req.status === 'stopped' ? '利用を再開' : '承認する'), `${{ stopped: '停止', rejected: '却下' }[u.req.status] || '未登録'} ${day(u.req.doneAt)}`)).join('') : '');
+  const badge = document.getElementById('users-badge');
+  badge.textContent = wait.length; badge.hidden = !wait.length;
+}
+document.getElementById('u-list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const el = b.closest('.urow'), u = users.find(x => x.uid === el.dataset.uid), act = b.dataset.act;
+  const role = el.querySelector('[data-role]')?.value, msg = document.getElementById('u-msg');
+  if (act === 'reject' && !confirm(`${u.name}さん（${u.email}）の申請を却下します。よろしいですか。`)) return;
+  if (act === 'stop' && !confirm(`${u.name}さんの利用を停止します。資料を見られなくなります。よろしいですか。`)) return;
+  const mRef = doc(db, 'shiryo_members', u.uid), w = writeBatch(db);
+  const mark = status => { if (u.req) w.update(doc(db, 'shiryo_requests', u.uid), { status, doneBy: me.uid, doneAt: serverTimestamp() }); };
+  if (act === 'approve') { w.set(mRef, { name: u.name, email: u.email, role, by: me.uid, at: serverTimestamp() }); mark('approved'); }
+  if (act === 'role') w.update(mRef, { role, by: me.uid, at: serverTimestamp() });
+  if (act === 'reject') mark('rejected');
+  if (act === 'stop') { w.delete(mRef); mark('stopped'); }
+  el.querySelectorAll('button').forEach(x => x.disabled = true); msg.textContent = '保存しています…';
+  try {
+    await w.commit();
+    msg.textContent = { approve: `${u.name}さんを「${ROLES[role]}」で承認しました。`, role: `${u.name}さんの権限を「${ROLES[role]}」に変えました。`,
+      reject: `${u.name}さんの申請を却下しました。`, stop: `${u.name}さんの利用を停止しました。` }[act];
+  } catch (err) { msg.textContent = '保存できませんでした：' + (err.code || err.message); }
+  await loadUsers();
+});
+
 setupLogin({
   requireEditor: true,
   onReady: async (user, m) => {
     me = user; member = m;
     document.querySelector('[data-logout]').hidden = false;
+    document.getElementById('users-tab').hidden = member.role !== 'admin';
+    if (member.role === 'admin') loadUsers();
     try { await loadExisting(); } catch (e) { console.error(e); }
   }
 });

@@ -2,7 +2,9 @@ rules_version = '2';
 // 資料庫（名刺・FAX・取説・参考資料）用 Firestore ルール — プロジェクト geroyado-database
 // ・匿名ログインでは読めない。メール＋パスワードでログインし、
 //   shiryo_members に登録された人だけが読める。
-// ・shiryo_members はFirebaseコンソールからのみ編集する（画面からは変更不可）。
+// ・利用したい人は本人がアカウントを作って申請し（shiryo_requests）、管理者が承認すると
+//   shiryo_members に登録される。申請しただけでは資料は一切読めない。
+// ・管理者（admin）の登録・変更・削除はFirebaseコンソールからのみ行う（画面からは不可）。
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -23,7 +25,36 @@ service cloud.firestore {
 
     match /shiryo_members/{uid} {
       allow read: if signedInWithPassword() && (request.auth.uid == uid || isAdmin());
-      allow write: if false;
+      // 画面から付けられる権限は viewer と editor だけ。自分自身と、他の管理者は変えられない
+      allow create: if isAdmin() && request.auth.uid != uid
+                    && exists(/databases/$(database)/documents/shiryo_requests/$(uid))
+                    && request.resource.data.role in ['viewer', 'editor']
+                    && request.resource.data.by == request.auth.uid;
+      allow update: if isAdmin() && request.auth.uid != uid
+                    && resource.data.role != 'admin'
+                    && request.resource.data.role in ['viewer', 'editor']
+                    && request.resource.data.by == request.auth.uid;
+      allow delete: if isAdmin() && request.auth.uid != uid && resource.data.role != 'admin';
+    }
+
+    // 利用申請：メールアドレスの確認が済んだ本人が、自分の分を1回だけ出せる。状態を変えられるのは管理者だけ
+    match /shiryo_requests/{uid} {
+      allow read: if signedInWithPassword() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedInWithPassword() && request.auth.uid == uid
+                    && request.auth.token.email_verified == true
+                    && request.resource.data.keys().hasOnly(['name', 'email', 'status', 'at'])
+                    && request.resource.data.email == request.auth.token.email
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0
+                    && request.resource.data.name.size() <= 40
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.at == request.time;
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneBy'])
+                    && request.resource.data.status in ['approved', 'rejected', 'stopped']
+                    && request.resource.data.doneBy == request.auth.uid
+                    && request.resource.data.doneAt == request.time;
+      allow delete: if false;
     }
 
     match /shiryo_items/{id} {
