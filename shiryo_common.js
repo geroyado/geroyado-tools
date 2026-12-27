@@ -123,7 +123,7 @@ export function setupLogin({ onReady, requireEditor = false }) {
     let member = null;
     try { member = await getMember(user); } catch { member = null; }
     if (!member || (requireEditor && !canEdit(member))) {
-      msg.textContent = member ? 'このページを使う権限がありません。' : 'このアカウントは資料庫の利用者として登録されていません。';
+      msg.textContent = member ? 'このページを使う権限がありません。' : 'このアカウントは社内資料データベースの利用者として登録されていません。';
       await signOut(auth);
       return;
     }
@@ -164,6 +164,8 @@ export const BASE_CSS = `
             display: inline-flex; align-items: center; height: 28px; padding: 0 8px; line-height: 1; border-radius: 6px; }
   .header span > a { display: inline-flex; }
   .header a:hover, .header button.link:hover { background: rgba(255,255,255,0.08); }
+  .header a, .header button.link { white-space: nowrap; }
+  @media (max-width: 560px) { .header { flex-wrap: wrap; } .header > div:first-child { flex: 1 0 100%; } }
   .header a:focus { outline: none; }
   .header a:focus-visible, .header button.link:focus-visible { outline: 2px solid #8fa3bb; outline-offset: 1px; }
   .pad { padding: 20px; }
@@ -182,7 +184,7 @@ export const BASE_CSS = `
 
 export const LOGIN_HTML = `
   <div id="login" class="pad" hidden>
-    <p style="font-size:14px; margin-bottom:4px;">資料庫を見るにはログインしてください。</p>
+    <p style="font-size:14px; margin-bottom:4px;">社内資料データベースを見るにはログインしてください。</p>
     <p class="muted">アカウントは管理者が発行します。</p>
     <form id="login-form" autocomplete="on">
       <label for="email">メールアドレス</label>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>資料庫 登録・管理 — 下呂観光ホテル</title>
+<title>社内資料データベース 登録・管理 — 下呂観光ホテル</title>
 <style id="base-css"></style>
 <style>
   .seg { display: flex; border-bottom: 0.5px solid var(--border); }
@@ -33,11 +33,11 @@
 <div class="app">
   <div class="header">
     <div>
-      <h1>資料庫 登録・管理</h1>
+      <h1>社内資料データベース 登録・管理</h1>
       <div class="header-sub">名刺・FAX・取扱説明書・参考資料</div>
     </div>
     <div class="spacer"></div>
-    <a href="shiryo.html">資料庫へ</a>
+    <a href="shiryo.html">資料一覧へ</a>
     <button class="link" data-logout hidden>ログアウト</button>
   </div>
 
@@ -403,7 +403,7 @@ document.getElementById('m-list').addEventListener('click', async e => {
   const ed = e.target.closest('[data-edit]'); if (ed) { startEdit(ed.dataset.edit); return; }
   const del = e.target.closest('[data-del]'); if (!del) return;
   const it = existing.find(x => x.id === del.dataset.del);
-  if (!confirm(`「${label(it)}」を資料庫から削除します。スタッフの画面からも消えます。よろしいですか。`)) return;
+  if (!confirm(`「${label(it)}」を社内資料データベースから削除します。スタッフの画面からも消えます。よろしいですか。`)) return;
   try {
     // 履歴を残すため、データは消さずに「削除済み」の印を付ける
     const b = writeBatch(db);
