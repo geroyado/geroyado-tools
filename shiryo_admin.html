@@ -41,7 +41,7 @@
   <div class="header">
     <div>
       <h1>社内資料データベース 登録・管理</h1>
-      <div class="header-sub">名刺・FAX・取扱説明書・参考資料</div>
+      <div class="header-sub">名刺・FAX・発注書・取扱説明書・参考資料</div>
     </div>
     <div class="spacer"></div>
     <a href="shiryo.html">資料一覧へ</a>
@@ -207,6 +207,7 @@ function dupKey(it) {
   if (it.type === 'meishi') return normalize((it.company || '') + (it.person || ''));
   if (it.type === 'torisetsu') return normalize((it.maker || '') + (it.model || it.equipment || ''));
   if (it.type === 'sankou') return normalize((it.title || '') + (it.date || ''));
+  if (it.type === 'hacchu') return normalize((it.company || '') + (it.subject || '') + (it.orderNo || '') + (it.date || ''));
   return normalize((it.company || '') + (it.subject || '') + (it.date || ''));
 }
 function label(it) {

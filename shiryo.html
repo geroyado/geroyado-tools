@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>社内資料データベース（名刺・FAX・取説・参考資料） — 下呂観光ホテル</title>
+<title>社内資料データベース（名刺・FAX・発注書・取説・参考資料） — 下呂観光ホテル</title>
 <style id="base-css"></style>
 <style>
   .toolbar { padding: 14px 20px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 0.5px solid var(--border); }
@@ -52,7 +52,7 @@
   <div class="header">
     <div>
       <h1>社内資料データベース</h1>
-      <div class="header-sub">名刺・FAX・取扱説明書・参考資料</div>
+      <div class="header-sub">名刺・FAX・発注書・取扱説明書・参考資料</div>
     </div>
     <div class="spacer"></div>
     <a href="index.html">ポータルへ</a>
@@ -125,11 +125,13 @@ function titleOf(it) {
   if (it.title) return it.title;
   if (it.type === 'meishi') return [it.company, it.person].filter(Boolean).join('　') || '（名刺）';
   if (it.type === 'fax') return [it.company, it.subject].filter(Boolean).join('　') || '（FAX）';
+  if (it.type === 'hacchu') return [it.company, it.subject].filter(Boolean).join('　') || '（発注書）';
   return [it.equipment, it.model].filter(Boolean).join('　') || '（取説）';
 }
 function subOf(it) {
   if (it.type === 'meishi') return [it.dept, it.tel || it.mobile].filter(Boolean).join('　');
   if (it.type === 'fax') return [it.person, it.note].filter(Boolean).join('　');
+  if (it.type === 'hacchu') return [it.orderNo, it.person].filter(Boolean).join('　');
   if (it.type === 'sankou') return [it.company, it.meeting].filter(Boolean).join('　');
   return [it.maker, it.location].filter(Boolean).join('　');
 }

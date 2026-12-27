@@ -1,4 +1,4 @@
-// 資料庫（名刺・FAX・取説・参考資料）共通モジュール
+// 資料庫（名刺・FAX・発注書・取説・参考資料）共通モジュール
 // Firebaseプロジェクト: geroyado-database（在宅勤務タイムカードと共用。Firestore と Cloud Storage を使用）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
@@ -29,6 +29,7 @@ export const storage = getStorage(app);
 export const TYPES = {
   meishi:    { label: '名刺',   icon: '📇' },
   fax:       { label: 'FAX',    icon: '📠' },
+  hacchu:    { label: '発注書', icon: '📝' },
   torisetsu: { label: '取説',   icon: '📘' },
   sankou:    { label: '参考資料', icon: '📊' },
 };
@@ -42,6 +43,10 @@ export const FIELDS = {
   ],
   fax: [
     ['company', '発信元'], ['person', '担当者'], ['subject', '件名'], ['tel', '電話'], ['fax', 'FAX'],
+  ],
+  hacchu: [
+    ['company', '発注先'], ['subject', '品名・件名'], ['orderNo', '発注番号'], ['person', '担当者'],
+    ['tel', '電話'], ['fax', 'FAX'],
   ],
   torisetsu: [
     ['equipment', '機材名'], ['maker', 'メーカー'], ['model', '型番'], ['location', '設置場所'],
